@@ -1,0 +1,621 @@
+openapi: 3.0.3
+info:
+  title: Sistem Informasi Skripsi (SISRI) To-Be API — Lengkap 28 Endpoint (Kelompok 8 UTM)
+  version: 2.0.0
+  description: >
+    Spesifikasi Kontrak REST API Lengkap (28 Endpoint) untuk Sistem Informasi Skripsi (SISRI) To-Be.
+    Mencakup Integrasi SIAKAD, Parallel Gateway Auto-Scheduling, Non-Interrupting Boundary Timer SLA,
+    Rubrik Revisi Standar, dan Engine Evaluasi Kontrak KPI (K1-K10).
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local Development Server
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    StandardResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: object
+        meta:
+          type: object
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error_code:
+          type: string
+        message:
+          type: string
+        details:
+          type: object
+    LoginInput:
+      type: object
+      required: [identity_number, password]
+      properties:
+        identity_number:
+          type: string
+          example: "210411100001"
+        password:
+          type: string
+          example: "password123"
+    ValidationDecisionInput:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [APPROVED, REJECTED, NEEDS_REVISION, RETURNED_FOR_REVISION]
+        notes:
+          type: string
+    EventResultInput:
+      type: object
+      required: [event_result]
+      properties:
+        event_result:
+          type: string
+          enum: [LULUS_TANPA_REVISI, LULUS_BERSYARAT_REVISI, TIDAK_LULUS]
+        minutes_of_event_notes:
+          type: string
+    RubricValidationInput:
+      type: object
+      required: [rubric_criteria_checklist, approval_status]
+      properties:
+        rubric_criteria_checklist:
+          type: object
+          properties:
+            kesesuaian_rumusan_masalah:
+              type: boolean
+            kelengkapan_metodologi_dan_dataset:
+              type: boolean
+            tata_tulis_dan_sitasi_jurnal:
+              type: boolean
+            perbaikan_sesuai_berita_acara:
+              type: boolean
+        approval_status:
+          type: string
+          enum: [APPROVED, RETURNED_FOR_REVISION]
+        revision_notes:
+          type: string
+    ScoreSubmissionInput:
+      type: object
+      required: [presentation_score, mastery_score, methodology_and_result_score, writing_standard_score]
+      properties:
+        presentation_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        mastery_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        methodology_and_result_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        writing_standard_score:
+          type: number
+          minimum: 0
+          maximum: 100
+security:
+  - BearerAuth: []
+paths:
+  # =========================================================================
+  # MODUL 1: AUTENTIKASI, SIAKAD & DIREKTORI DOSEN (3 ENDPOINT)
+  # =========================================================================
+  /auth/login:
+    post:
+      tags: [1. Auth & SIAKAD]
+      summary: 1. Login pengguna (NIM/NIP) & terbitkan JWT beserta peran kontekstual
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginInput'
+      responses:
+        '200':
+          description: Login berhasil
+  /siakad/eligibility:
+    get:
+      tags: [1. Auth & SIAKAD]
+      summary: 2. Cek otomatis syarat >= 120 SKS, MK Wajib, status MBKM Riset, KRS Skripsi, & Dosen Wali
+      responses:
+        '200':
+          description: Data prasyarat akademik mahasiswa dari SIAKAD
+  /lecturers/availability:
+    get:
+      tags: [1. Auth & SIAKAD]
+      summary: 3. Direktori calon Dosen Pembimbing 2 berdasarkan bidang minat & sisa kuota aktif (P1)
+      parameters:
+        - in: query
+          name: research_field_id
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Daftar dosen beserta sisa kuota bimbingan
+
+  # =========================================================================
+  # MODUL 2: INISIASI & PENGAJUAN TOPIK SKRIPSI (3 ENDPOINT)
+  # =========================================================================
+  /topics/submit:
+    post:
+      tags: [2. Topic Submission (P1 | K1, K3, K10)]
+      summary: 4. Submit pengajuan topik (Reguler/MBKM), cek format PDF otomatis, & set SLA 3 hari kerja
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [entry_path, research_field_id, proposed_title, proposed_supervisor_2_id, draft_proposal_file]
+              properties:
+                entry_path:
+                  type: string
+                  enum: [REGULER, MBKM_RISET]
+                research_field_id:
+                  type: string
+                  format: uuid
+                proposed_title:
+                  type: string
+                proposed_supervisor_2_id:
+                  type: string
+                  format: uuid
+                consultation_date_with_advisor:
+                  type: string
+                  format: date
+                draft_proposal_file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Pengajuan topik tercatat (Rekam first_topic_submitted_at K10 & submitted_at K1)
+  /topics/submissions:
+    get:
+      tags: [2. Topic Submission (P1 | K1, K3, K10)]
+      summary: 5. Daftar pengajuan topik sesuai peran beserta indikator sisa SLA Timer
+      responses:
+        '200':
+          description: Daftar pengajuan topik
+  /topics/{id}/validate:
+    patch:
+      tags: [2. Topic Submission (P1 | K1, K3, K10)]
+      summary: 6. Validasi pengajuan topik oleh Dospem 1, Dospem 2, atau Kaprodi (Rekam decided_at K1 & K3)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidationDecisionInput'
+      responses:
+        '200':
+          description: Keputusan validasi topik tersimpan
+
+  # =========================================================================
+  # MODUL 3: LOG BIMBINGAN & PENGHITUNG SYARAT SEMPRO (3 ENDPOINT)
+  # =========================================================================
+  /guidance-logs:
+    post:
+      tags: [3. Guidance Logs (P2 | K2)]
+      summary: 7. Input catatan log bimbingan mahasiswa & aktifkan SLA Timer 2 hari kerja
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [supervisor_id, guidance_phase, guidance_date, method, discussion_summary]
+              properties:
+                supervisor_id:
+                  type: string
+                  format: uuid
+                guidance_phase:
+                  type: string
+                  enum: [PRE_SEMPRO, RESEARCH_AND_PRE_DEFENSE]
+                guidance_date:
+                  type: string
+                  format: date
+                method:
+                  type: string
+                  enum: [OFFLINE, ONLINE]
+                discussion_summary:
+                  type: string
+                progress_file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Log bimbingan berhasil dibuat (Rekam submitted_at K2)
+    get:
+      tags: [3. Guidance Logs (P2 | K2)]
+      summary: 8. Ambil riwayat log bimbingan beserta counter syarat minimal 4 log APPROVED
+      responses:
+        '200':
+          description: Riwayat log bimbingan dan status kelayakan daftar Sempro
+  /guidance-logs/{id}/validate:
+    patch:
+      tags: [3. Guidance Logs (P2 | K2)]
+      summary: 9. Validasi log bimbingan oleh Dosen Pembimbing (Kunci permanen first_decision_at K2)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidationDecisionInput'
+      responses:
+        '200':
+          description: Log bimbingan tervalidasi
+
+  # =========================================================================
+  # MODUL 4: SEMINAR PROPOSAL PARALEL & AUTO-SCHEDULING (4 ENDPOINT)
+  # =========================================================================
+  /events/sempro/register:
+    post:
+      tags: [4. Seminar Proposal (P3 | K4)]
+      summary: 10. Daftar Sempro & pecah Parallel Gateway (Verifikasi Sistem + Request Approval Aktor)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [manuscript_file]
+              properties:
+                manuscript_file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Pendaftaran Sempro berhasil dibuat
+  /events/sempro/{id}/approve:
+    patch:
+      tags: [4. Seminar Proposal (P3 | K4)]
+      summary: 11. Persetujuan paralel Sempro (Jika Parallel Join terpenuhi, set ready_to_schedule_at K4 & Auto-Schedule)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidationDecisionInput'
+      responses:
+        '200':
+          description: Persetujuan tercatat & jadwal otomatis dialokasikan bila seluruh cabang selesai
+  /events/{id}/replace-examiner:
+    patch:
+      tags: [4. Seminar Proposal (P3 | K4)]
+      summary: 12. Ganti dosen penguji yang berhalangan hadir pada hari-H (Sempro/Sidang)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [old_examiner_id, new_examiner_id]
+              properties:
+                old_examiner_id:
+                  type: string
+                  format: uuid
+                new_examiner_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Dosen penguji pengganti berhasil ditetapkan
+  /events/sempro/{id}/result:
+    post:
+      tags: [4. Seminar Proposal (P3 | K4)]
+      summary: 13. Tetapkan hasil keputusan Sempro & rekam actual_executed_at (Akhir K4)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventResultInput'
+      responses:
+        '200':
+          description: Hasil Sempro tersimpan
+
+  # =========================================================================
+  # MODUL 5: REVISI SEMINAR PROPOSAL SATU PINTU (2 ENDPOINT)
+  # =========================================================================
+  /revisions/sempro/upload:
+    post:
+      tags: [5. Sempro Revision (P4 | K5, K6)]
+      summary: 14. Unggah paket revisi proposal satu pintu & aktifkan SLA Timer 3 hari kerja
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [academic_event_id, revised_file, student_change_log]
+              properties:
+                academic_event_id:
+                  type: string
+                  format: uuid
+                revised_file:
+                  type: string
+                  format: binary
+                student_change_log:
+                  type: string
+      responses:
+        '201':
+          description: Siklus revisi Sempro tercatat
+  /revisions/{cycle_id}/validate:
+    patch:
+      tags: [5. Sempro Revision (P4 | K5, K6)]
+      summary: 15. Validasi paket revisi Sempro berbasis checklist rubrik standar (Evaluasi K5 & K6)
+      parameters:
+        - in: path
+          name: cycle_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RubricValidationInput'
+      responses:
+        '200':
+          description: Validasi rubrik revisi Sempro tersimpan
+
+  # =========================================================================
+  # MODUL 6: KONTROL PENELITIAN 2 SEMESTER & GANTI TOPIK (2 ENDPOINT)
+  # =========================================================================
+  /projects/{id}/validate-research:
+    patch:
+      tags: [6. Research Control (P5 | K10)]
+      summary: 16. Validasi kelayakan hasil penelitian mahasiswa oleh Dospem 1 & Dospem 2 (Syarat Sidang)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Kelayakan hasil riset tervalidasi
+  /projects/{id}/change-topic:
+    post:
+      tags: [6. Research Control (P5 | K10)]
+      summary: 17. Batalkan topik kedaluwarsa (> 2 semester) & mulai pengajuan topik baru tanpa mereset first_topic_submitted_at
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Proyek siap mengajukan topik baru
+
+  # =========================================================================
+  # MODUL 7: SIDANG SKRIPSI PARALEL & AUTO-SCHEDULING (3 ENDPOINT)
+  # =========================================================================
+  /events/defense/register:
+    post:
+      tags: [7. Thesis Defense (P6 | K7)]
+      summary: 18. Daftar Sidang & pecah Parallel Gateway (Cek Otomatis KRS SIAKAD + Approval Berjenjang Dospem -> Kaprodi)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [manuscript_file]
+              properties:
+                manuscript_file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Pendaftaran Sidang berhasil dibuat
+  /events/defense/{id}/approve:
+    patch:
+      tags: [7. Thesis Defense (P6 | K7)]
+      summary: 19. Persetujuan berjenjang Sidang (Jika Parallel Join selesai, rekam ready_to_schedule_at K7 & Auto-Schedule)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidationDecisionInput'
+      responses:
+        '200':
+          description: Persetujuan tersimpan & jadwal sidang otomatis dialokasikan
+  /events/defense/{id}/result:
+    post:
+      tags: [7. Thesis Defense (P6 | K7)]
+      summary: 20. Tetapkan hasil keputusan Sidang (atau Sidang Ulang otomatis) & rekam actual_executed_at (Akhir K7)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventResultInput'
+      responses:
+        '200':
+          description: Keputusan Sidang tersimpan
+
+  # =========================================================================
+  # MODUL 8: REVISI PASCASIDANG SATU PINTU (2 ENDPOINT)
+  # =========================================================================
+  /revisions/defense/upload:
+    post:
+      tags: [8. Defense Revision (P7 | K8)]
+      summary: 21. Unggah paket revisi pascasidang satu pintu (tanpa duplikasi pra-upload) & set SLA 3 hari kerja
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [academic_event_id, revised_file, student_change_log]
+              properties:
+                academic_event_id:
+                  type: string
+                  format: uuid
+                revised_file:
+                  type: string
+                  format: binary
+                student_change_log:
+                  type: string
+      responses:
+        '201':
+          description: Siklus revisi Sidang tercatat
+  /revisions/defense/{cycle_id}/validate:
+    patch:
+      tags: [8. Defense Revision (P7 | K8)]
+      summary: 22. Validasi paket revisi Sidang dengan rubrik standar (Evaluasi K8 & pemicu hitung nilai akhir)
+      parameters:
+        - in: path
+          name: cycle_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RubricValidationInput'
+      responses:
+        '200':
+          description: Validasi revisi Sidang tersimpan
+
+  # =========================================================================
+  # MODUL 9: KALKULASI NILAI & PUBLIKASI REAL-TIME KHS SIAKAD (2 ENDPOINT)
+  # =========================================================================
+  /assessments/{event_id}/scores:
+    post:
+      tags: [9. Grading & KHS SIAKAD (P8 | K9, K10)]
+      summary: 23. Input nilai komponen sidang & kalkulasi otomatis nilai akhir (Rekam grade_established_at Awal K9)
+      parameters:
+        - in: path
+          name: event_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScoreSubmissionInput'
+      responses:
+        '200':
+          description: Nilai berhasil disimpan dan dikalkulasi
+  /siakad/khs/{project_id}/sign-publish:
+    post:
+      tags: [9. Grading & KHS SIAKAD (P8 | K9, K10)]
+      summary: 24. Pengesahan digital KHS oleh Kajur & publikasi real-time ke KHS SIAKAD (Rekam khs_published_at Akhir K9 & K10)
+      parameters:
+        - in: path
+          name: project_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Nilai resmi terbit di KHS SIAKAD (End Event COMPLETED_GRADED)
+
+  # =========================================================================
+  # MODUL 10: DASHBOARD KONTRAK KPI, SLA WORKER & KALENDER KERJA (4 ENDPOINT)
+  # =========================================================================
+  /analytics/kpi-summary:
+    get:
+      tags: [10. KPI Analytics & SLA Engine (K1-K10)]
+      summary: 25. Rekapitulasi real-time Kontrak KPI K1-K10 (Hari Kerja vs Hari Kalender)
+      responses:
+        '200':
+          description: Data analitik K1-K10 berhasil dihitung
+  /system/timers/trigger-check:
+    post:
+      tags: [10. KPI Analytics & SLA Engine (K1-K10)]
+      summary: 26. Pemicu evaluasi Boundary Timer SLA (TIMER-01 s.d. TIMER-05) & pengiriman reminder otomatis
+      responses:
+        '200':
+          description: Evaluasi seluruh timer selesai
+  /master/working-calendar:
+    get:
+      tags: [10. KPI Analytics & SLA Engine (K1-K10)]
+      summary: 27. Ambil daftar kalender hari kerja dan hari libur resmi (working_calendar)
+      responses:
+        '200':
+          description: Daftar kalender hari kerja
+    post:
+      tags: [10. KPI Analytics & SLA Engine (K1-K10)]
+      summary: 28. Tambah atau perbarui status hari libur pada tabel working_calendar
+      responses:
+        '200':
+          description: Kalender kerja berhasil diperbarui

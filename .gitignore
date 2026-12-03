@@ -1,0 +1,33 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js & Build
+/.next/
+/out/
+/build
+/.netlify
+
+# Environment & Local Database
+.env
+.env*.local
+prisma/*.db
+prisma/*.db-journal
+
+# Uploads, Screenshots & Test Artifacts
+/public/uploads/*
+/public/screenshots/*
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Logs & OS
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+*.tsbuildinfo
+next-env.d.ts

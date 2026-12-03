@@ -1,0 +1,352 @@
+// =========================================================================
+// PRISMA SCHEMA: SISTEM INFORMASI SKRIPSI (SISRI) TO-BE (14 TABEL)
+// Kelompok 8 Teknik Informatika UTM
+// =========================================================================
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// -------------------------------------------------------------------------
+// 1. RESEARCH FIELDS (BIDANG MINAT)
+// -------------------------------------------------------------------------
+model ResearchField {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  description String?
+
+  users          User[]
+  thesisProjects ThesisProject[]
+
+  @@map("research_fields")
+}
+
+// -------------------------------------------------------------------------
+// 2. USERS (SEMUA ROLE)
+// -------------------------------------------------------------------------
+model User {
+  id               String   @id @default(uuid())
+  identityNumber   String   @unique @map("identity_number") // NIM atau NIP/NIDN
+  fullName         String   @map("full_name")
+  email            String   @unique
+  phoneWhatsapp    String?  @map("phone_whatsapp")
+  passwordHash     String   @map("password_hash")
+  role             String   // MAHASISWA, DOSEN, KAPRODI, KAJUR, ADMIN_PRODI
+  researchFieldId  String?  @map("research_field_id")
+  supervisionQuota Int      @default(10) @map("supervision_quota")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
+
+  researchField ResearchField? @relation(fields: [researchFieldId], references: [id])
+
+  // Relations as Student
+  siakadRecord  SiakadStudentRecord? @relation("StudentSiakad")
+  studentTheses ThesisProject[]       @relation("StudentThesis")
+
+  // Relations as Lecturer / Advisor
+  advisedStudents          SiakadStudentRecord[] @relation("AdvisorStudents")
+  supervisedTheses1        ThesisProject[]       @relation("Supervisor1Thesis")
+  supervisedTheses2        ThesisProject[]       @relation("Supervisor2Thesis")
+  proposedTopicSubmissions TopicSubmission[]     @relation("ProposedSupervisor2")
+  supervisorGuidanceLogs   GuidanceLog[]         @relation("SupervisorGuidance")
+  examinerEvents           EventExaminer[]       @relation("ExaminerLecturer")
+  replacedExaminerEvents   EventExaminer[]       @relation("ReplacedExaminerLecturer")
+  examinerRevisionApprovals RevisionApproval[]   @relation("ExaminerRevisionApproval")
+  evaluatorAssessmentScores AssessmentScore[]    @relation("EvaluatorAssessmentScore")
+
+  // Relations as Kajur
+  signedSiakadRecords SiakadStudentRecord[] @relation("KajurSignatures")
+
+  // Relations as Reminder Target
+  slaReminders SlaReminder[]
+
+  @@map("users")
+}
+
+// -------------------------------------------------------------------------
+// 3. SIAKAD STUDENT RECORDS (INTEGRASI SIAKAD)
+// -------------------------------------------------------------------------
+model SiakadStudentRecord {
+  id                       String    @id @default(uuid())
+  studentId                String    @unique @map("student_id")
+  academicAdvisorId        String    @map("academic_advisor_id")
+  totalSksCompleted        Int       @default(0) @map("total_sks_completed")
+  mandatoryCoursesPassed   Boolean   @default(false) @map("mandatory_courses_passed")
+  isMbkmResearchCompleted  Boolean   @default(false) @map("is_mbkm_research_completed")
+  mbkmResearchTitle        String?   @map("mbkm_research_title")
+  mbkmReportUrl            String?   @map("mbkm_report_url")
+  isThesisKrsTaken         Boolean   @default(false) @map("is_thesis_krs_taken")
+  activeSemesterCode       String?   @map("active_semester_code")
+  finalNumericScore        Float?    @map("final_numeric_score")
+  finalLetterGrade         String?   @map("final_letter_grade")
+  gradeEstablishedAt       DateTime? @map("grade_established_at") // Titik awal K9
+  kajurSignedBy            String?   @map("kajur_signed_by")
+  khsPublishedAt           DateTime? @map("khs_published_at") // Titik akhir K9 & K10
+
+  student         User  @relation("StudentSiakad", fields: [studentId], references: [id], onDelete: Cascade)
+  academicAdvisor User  @relation("AdvisorStudents", fields: [academicAdvisorId], references: [id])
+  kajurUser       User? @relation("KajurSignatures", fields: [kajurSignedBy], references: [id])
+
+  @@map("siakad_student_records")
+}
+
+// -------------------------------------------------------------------------
+// 4. THESIS PROJECTS (DATA INDUK SKRIPSI)
+// -------------------------------------------------------------------------
+model ThesisProject {
+  id                         String    @id @default(uuid())
+  studentId                  String    @map("student_id")
+  entryPath                  String    @map("entry_path") // REGULER, MBKM_RISET
+  researchFieldId            String    @map("research_field_id")
+  currentTitle               String    @map("current_title")
+  supervisor1Id              String    @map("supervisor_1_id")
+  supervisor2Id              String    @map("supervisor_2_id")
+  projectStatus              String    @map("project_status") // TOPIC_SUBMISSION s.d. COMPLETED_GRADED, EXPIRED_CHANGE_TOPIC
+  firstTopicSubmittedAt      DateTime  @map("first_topic_submitted_at") // Titik awal K10 (Write-Once)
+  researchStartedAt          DateTime? @map("research_started_at")
+  minDefenseEligibleDate     DateTime? @map("min_defense_eligible_date") // Jeda minimal 2 bulan
+  maxResearchDeadlineAt      DateTime? @map("max_research_deadline_at") // Batas 2 semester (P5)
+  deadlineWarningSentAt      DateTime? @map("deadline_warning_sent_at")
+  researchValidatedBySup1At  DateTime? @map("research_validated_by_sup1_at")
+  researchValidatedBySup2At  DateTime? @map("research_validated_by_sup2_at")
+  cancelledReason            String?   @map("cancelled_reason")
+  createdAt                  DateTime  @default(now()) @map("created_at")
+  updatedAt                  DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  student       User          @relation("StudentThesis", fields: [studentId], references: [id], onDelete: Cascade)
+  researchField ResearchField @relation(fields: [researchFieldId], references: [id])
+  supervisor1   User          @relation("Supervisor1Thesis", fields: [supervisor1Id], references: [id])
+  supervisor2   User          @relation("Supervisor2Thesis", fields: [supervisor2Id], references: [id])
+
+  topicSubmissions TopicSubmission[]
+  guidanceLogs     GuidanceLog[]
+  academicEvents   AcademicEvent[]
+
+  @@index([projectStatus, maxResearchDeadlineAt])
+  @@map("thesis_projects")
+}
+
+// -------------------------------------------------------------------------
+// 5. TOPIC SUBMISSIONS (SIKLUS PENGAJUAN TOPIK)
+// -------------------------------------------------------------------------
+model TopicSubmission {
+  id                           String    @id @default(uuid())
+  thesisProjectId              String    @map("thesis_project_id")
+  submissionCycleNumber        Int       @default(1) @map("submission_cycle_number") // Siklus 1 untuk K3
+  proposedTitle                String    @map("proposed_title")
+  proposedSupervisor2Id        String    @map("proposed_supervisor_2_id")
+  draftProposalFileUrl         String    @map("draft_proposal_file_url")
+  supportingDocsUrl            String?   @map("supporting_docs_url") // JSON string
+  isAutoFormatValid            Boolean   @default(false) @map("is_auto_format_valid")
+  consultationDateWithAdvisor  DateTime? @map("consultation_date_with_advisor")
+  sup1ValidationStatus         String    @default("PENDING") @map("sup1_validation_status")
+  sup1ValidatedAt              DateTime? @map("sup1_validated_at")
+  sup2ValidationStatus         String    @default("PENDING") @map("sup2_validation_status")
+  sup2ValidatedAt              DateTime? @map("sup2_validated_at")
+  kaprodiApprovalStatus        String    @default("PENDING") @map("kaprodi_approval_status")
+  kaprodiApprovedAt            DateTime? @map("kaprodi_approved_at")
+  finalDecisionStatus          String    @default("PENDING") @map("final_decision_status")
+  submittedAt                  DateTime  @map("submitted_at") // Titik awal K1
+  slaDeadlineAt                DateTime  @map("sla_deadline_at") // SLA 3 Hari Kerja
+  decidedAt                    DateTime? @map("decided_at") // Titik akhir K1
+  rejectionNotes               String?   @map("rejection_notes")
+
+  thesisProject       ThesisProject @relation(fields: [thesisProjectId], references: [id], onDelete: Cascade)
+  proposedSupervisor2 User          @relation("ProposedSupervisor2", fields: [proposedSupervisor2Id], references: [id])
+
+  @@index([finalDecisionStatus, slaDeadlineAt])
+  @@map("topic_submissions")
+}
+
+// -------------------------------------------------------------------------
+// 6. GUIDANCE LOGS (LOG CATATAN BIMBINGAN)
+// -------------------------------------------------------------------------
+model GuidanceLog {
+  id                String    @id @default(uuid())
+  thesisProjectId   String    @map("thesis_project_id")
+  supervisorId      String    @map("supervisor_id")
+  guidancePhase     String    @map("guidance_phase") // PRE_SEMPRO, RESEARCH_AND_PRE_DEFENSE
+  sessionNumber     Int       @map("session_number")
+  guidanceDate      DateTime  @map("guidance_date")
+  method            String    // OFFLINE, ONLINE
+  discussionSummary String    @map("discussion_summary")
+  progressFileUrl   String?   @map("progress_file_url")
+  validationStatus  String    @default("PENDING") @map("validation_status")
+  submittedAt       DateTime  @map("submitted_at") // Titik awal K2
+  slaDeadlineAt     DateTime  @map("sla_deadline_at") // SLA 2 Hari Kerja
+  firstDecisionAt   DateTime? @map("first_decision_at") // Titik akhir K2 (Write-Once)
+  approvedAt        DateTime? @map("approved_at")
+  lecturerFeedback  String?   @map("lecturer_feedback")
+
+  thesisProject ThesisProject @relation(fields: [thesisProjectId], references: [id], onDelete: Cascade)
+  supervisor    User          @relation("SupervisorGuidance", fields: [supervisorId], references: [id])
+
+  @@index([validationStatus, slaDeadlineAt])
+  @@map("guidance_logs")
+}
+
+// -------------------------------------------------------------------------
+// 7. ROOMS (MASTER RUANGAN)
+// -------------------------------------------------------------------------
+model Room {
+  id        String   @id @default(uuid())
+  roomCode  String   @unique @map("room_code")
+  roomName  String   @map("room_name")
+  capacity  Int?
+  isActive  Boolean  @default(true) @map("is_active")
+
+  academicEvents AcademicEvent[]
+
+  @@map("rooms")
+}
+
+// -------------------------------------------------------------------------
+// 8. ACADEMIC EVENTS (SEMINAR PROPOSAL & SIDANG SKRIPSI)
+// -------------------------------------------------------------------------
+model AcademicEvent {
+  id                       String    @id @default(uuid())
+  thesisProjectId          String    @map("thesis_project_id")
+  eventType                String    @map("event_type") // SEMPRO, SIDANG
+  attemptNumber            Int       @default(1) @map("attempt_number")
+  manuscriptFileUrl        String    @map("manuscript_file_url")
+  verifyKrsAndPrereqStatus Boolean   @default(false) @map("verify_krs_and_prereq_status")
+  prereqVerifiedAt         DateTime? @map("prereq_verified_at")
+  sup1ApprovalStatus       String    @default("PENDING") @map("sup1_approval_status")
+  sup1ApprovedAt           DateTime? @map("sup1_approved_at")
+  sup2ApprovalStatus       String    @default("PENDING") @map("sup2_approval_status")
+  sup2ApprovedAt           DateTime? @map("sup2_approved_at")
+  kaprodiApprovalStatus    String    @default("PENDING") @map("kaprodi_approval_status")
+  kaprodiApprovedAt        DateTime? @map("kaprodi_approved_at")
+  registeredAt             DateTime  @map("registered_at")
+  readyToScheduleAt        DateTime? @map("ready_to_schedule_at") // Titik awal K4 & K7
+  roomId                   String?   @map("room_id")
+  scheduledStartAt         DateTime? @map("scheduled_start_at")
+  scheduledEndAt           DateTime? @map("scheduled_end_at")
+  actualExecutedAt         DateTime? @map("actual_executed_at") // Titik akhir K4 & K7
+  eventResult              String    @default("PENDING") @map("event_result") // PENDING, LULUS_TANPA_REVISI, LULUS_BERSYARAT_REVISI, TIDAK_LULUS
+  minutesOfEventNotes      String?   @map("minutes_of_event_notes")
+
+  thesisProject ThesisProject   @relation(fields: [thesisProjectId], references: [id], onDelete: Cascade)
+  room          Room?           @relation(fields: [roomId], references: [id])
+  examiners     EventExaminer[]
+  revisionCycles RevisionCycle[]
+  assessmentScores AssessmentScore[]
+
+  @@map("academic_events")
+}
+
+// -------------------------------------------------------------------------
+// 9. EVENT EXAMINERS (DEWAN PENGUJI SEMPRO & SIDANG)
+// -------------------------------------------------------------------------
+model EventExaminer {
+  id                   String  @id @default(uuid())
+  academicEventId      String  @map("academic_event_id")
+  lecturerId           String  @map("lecturer_id")
+  examinerRole         String  @map("examiner_role") // KETUA_PENGUJI, ANGGOTA_PENGUJI_1, ANGGOTA_PENGUJI_2
+  attendanceStatus     String  @default("SCHEDULED") @map("attendance_status") // SCHEDULED, PRESENT, ABSENT_REPLACED
+  replacedByLecturerId String? @map("replaced_by_lecturer_id")
+
+  academicEvent AcademicEvent @relation(fields: [academicEventId], references: [id], onDelete: Cascade)
+  lecturer      User          @relation("ExaminerLecturer", fields: [lecturerId], references: [id])
+  replacedBy    User?         @relation("ReplacedExaminerLecturer", fields: [replacedByLecturerId], references: [id])
+
+  @@map("event_examiners")
+}
+
+// -------------------------------------------------------------------------
+// 10. REVISION CYCLES (SIKLUS REVISI SATU PINTU)
+// -------------------------------------------------------------------------
+model RevisionCycle {
+  id                  String    @id @default(uuid())
+  academicEventId     String    @map("academic_event_id")
+  revisionStage       String    @map("revision_stage") // SEMPRO, SIDANG
+  cycleNumber         Int       @default(1) @map("cycle_number") // 1 untuk K5 & K8
+  revisedFileUrl      String    @map("revised_file_url")
+  studentChangeLog    String?   @map("student_change_log")
+  submittedAt         DateTime  @map("submitted_at")
+  slaDeadlineAt       DateTime  @map("sla_deadline_at") // SLA 3 Hari Kerja
+  cycleDecisionStatus String    @default("PENDING") @map("cycle_decision_status") // PENDING, APPROVED_COMPLETE, REJECTED_NEEDS_REWORK
+  cycleCompletedAt    DateTime? @map("cycle_completed_at")
+
+  academicEvent AcademicEvent      @relation(fields: [academicEventId], references: [id], onDelete: Cascade)
+  approvals     RevisionApproval[]
+
+  @@index([cycleDecisionStatus, slaDeadlineAt])
+  @@map("revision_cycles")
+}
+
+// -------------------------------------------------------------------------
+// 11. REVISION APPROVALS (VALIDASI REVISI PER PENGUJI)
+// -------------------------------------------------------------------------
+model RevisionApproval {
+  id                     String    @id @default(uuid())
+  revisionCycleId        String    @map("revision_cycle_id")
+  examinerId             String    @map("examiner_id")
+  rubricCriteriaChecklist String?   @map("rubric_criteria_checklist") // JSON string
+  revisionNotes          String?   @map("revision_notes")
+  approvalStatus         String    @default("PENDING") @map("approval_status") // PENDING, APPROVED, RETURNED_FOR_REVISION
+  validatedAt            DateTime? @map("validated_at")
+
+  revisionCycle RevisionCycle @relation(fields: [revisionCycleId], references: [id], onDelete: Cascade)
+  examiner      User          @relation("ExaminerRevisionApproval", fields: [examinerId], references: [id])
+
+  @@map("revision_approvals")
+}
+
+// -------------------------------------------------------------------------
+// 12. ASSESSMENT SCORES (NILAI KOMPONEN PEMBIMBING & PENGUJI)
+// -------------------------------------------------------------------------
+model AssessmentScore {
+  id                         String   @id @default(uuid())
+  academicEventId            String   @map("academic_event_id")
+  evaluatorId                String   @map("evaluator_id")
+  evaluatorType              String   @map("evaluator_type") // PEMBIMBING_1, PEMBIMBING_2, KETUA_PENGUJI, ANGGOTA_PENGUJI
+  presentationScore          Float    @map("presentation_score")
+  masteryScore               Float    @map("mastery_score")
+  methodologyAndResultScore  Float    @map("methodology_and_result_score")
+  writingStandardScore       Float    @map("writing_standard_score")
+  weightedTotalScore         Float    @map("weighted_total_score")
+  submittedAt                DateTime @default(now()) @map("submitted_at")
+
+  academicEvent AcademicEvent @relation(fields: [academicEventId], references: [id], onDelete: Cascade)
+  evaluator     User          @relation("EvaluatorAssessmentScore", fields: [evaluatorId], references: [id])
+
+  @@map("assessment_scores")
+}
+
+// -------------------------------------------------------------------------
+// 13. SLA REMINDERS (BUKTI LOG PERINGATAN SLA TIMER)
+// -------------------------------------------------------------------------
+model SlaReminder {
+  id             String   @id @default(uuid())
+  targetUserId   String   @map("target_user_id")
+  sourceType     String   @map("source_type") // TOPIC, GUIDANCE, SEMPRO_REVISION, DEFENSE_REVISION, RESEARCH_DEADLINE
+  sourceRecordId String   @map("source_record_id")
+  channel        String   // WA, EMAIL, IN_APP
+  messageBody    String   @map("message_body")
+  triggeredAt    DateTime @default(now()) @map("triggered_at")
+  isResolved     Boolean  @default(false) @map("is_resolved")
+
+  targetUser User @relation(fields: [targetUserId], references: [id])
+
+  @@map("sla_reminders")
+}
+
+// -------------------------------------------------------------------------
+// 14. WORKING CALENDAR (KALENDER HARI KERJA & LIBUR RESMI)
+// -------------------------------------------------------------------------
+model WorkingCalendar {
+  calendarDate       DateTime @id @map("calendar_date")
+  isWorkingDay       Boolean  @default(true) @map("is_working_day")
+  holidayDescription String?  @map("holiday_description")
+
+  @@map("working_calendar")
+}
+

@@ -1,0 +1,34 @@
+@import "tailwindcss/base";
+@import "tailwindcss/components";
+@import "tailwindcss/utilities";
+
+@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+
+:root {
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Fira Code', monospace;
+
+  --color-text: #0a0118;
+  --color-background: #f8f5ff;
+  --color-primary: #5110f4;
+  --color-primary-dark: #250678;
+  --color-secondary: #f9a380;
+  --color-accent: #f7de50;
+  --color-success: #16A34A;
+  --color-destructive: #DC2626;
+  --color-foreground: #0a0118;
+  --color-card: #FFFFFF;
+  --color-muted: #f1ebff;
+  --color-border: #e2d9f8;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-background);
+  color: var(--color-text);
+  min-height: 100vh;
+}
+
+.font-mono-numbers {
+  font-family: var(--font-mono);
+}

@@ -1,0 +1,246 @@
+// =========================================================================
+// FINAL DBML SCHEMA: SISTEM INFORMASI SKRIPSI (SISRI) TO-BE (14 TABEL)
+// Mencakup Alur BPMN To-Be, Pain Points (P1-P8), & Kontrak KPI (K1-K10)
+// =========================================================================
+
+Enum user_role {
+  MAHASISWA
+  DOSEN
+  KAPRODI
+  KAJUR
+  ADMIN_PRODI
+}
+
+Enum entry_path_type {
+  REGULER
+  MBKM_RISET
+}
+
+Enum project_status_type {
+  TOPIC_SUBMISSION
+  GUIDANCE_PROPOSAL
+  SEMPRO_REGISTERED
+  SEMPRO_REVISION
+  RESEARCH_IN_PROGRESS
+  DEFENSE_REGISTERED
+  DEFENSE_REVISION
+  COMPLETED_GRADED
+  EXPIRED_CHANGE_TOPIC
+}
+
+Enum approval_status_type {
+  PENDING
+  APPROVED
+  REJECTED
+  NEEDS_REVISION
+  RETURNED_FOR_REVISION
+}
+
+Enum event_type_enum {
+  SEMPRO
+  SIDANG
+}
+
+Enum event_result_enum {
+  PENDING
+  LULUS_TANPA_REVISI
+  LULUS_BERSYARAT_REVISI
+  TIDAK_LULUS
+}
+
+Table research_fields {
+  id uuid [pk]
+  code varchar(20) [unique, not null]
+  name varchar(100) [not null]
+  description text
+}
+
+Table users {
+  id uuid [pk]
+  identity_number varchar(30) [unique, not null, note: 'NIM atau NIP/NIDN']
+  full_name varchar(150) [not null]
+  email varchar(150) [unique, not null]
+  phone_whatsapp varchar(25)
+  password_hash varchar(255) [not null]
+  role user_role [not null]
+  research_field_id uuid [ref: > research_fields.id]
+  supervision_quota int [default: 10]
+  is_active boolean [default: true]
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+}
+
+Table siakad_student_records {
+  id uuid [pk]
+  student_id uuid [unique, not null, ref: - users.id]
+  academic_advisor_id uuid [not null, ref: > users.id, note: 'Dosen Wali otomatis jadi Dospem 1']
+  total_sks_completed int [not null, default: 0, note: 'Wajib >= 120 SKS']
+  mandatory_courses_passed boolean [default: false]
+  is_mbkm_research_completed boolean [default: false]
+  mbkm_research_title varchar(255)
+  mbkm_report_url varchar(255)
+  is_thesis_krs_taken boolean [default: false, note: 'Cek otomatis saat daftar sidang']
+  active_semester_code varchar(20)
+  final_numeric_score decimal(5,2)
+  final_letter_grade varchar(5)
+  grade_established_at timestamp [note: 'Titik awal KPI K9']
+  kajur_signed_by uuid [ref: > users.id]
+  khs_published_at timestamp [note: 'Titik akhir KPI K9 & K10 (End Event)']
+}
+
+Table thesis_projects {
+  id uuid [pk]
+  student_id uuid [not null, ref: > users.id]
+  entry_path entry_path_type [not null]
+  research_field_id uuid [not null, ref: > research_fields.id]
+  current_title varchar(300) [not null]
+  supervisor_1_id uuid [not null, ref: > users.id]
+  supervisor_2_id uuid [not null, ref: > users.id]
+  project_status project_status_type [not null]
+  first_topic_submitted_at timestamp [not null, note: 'Titik awal KPI K10 (Write-Once)']
+  research_started_at timestamp
+  min_defense_eligible_date date [note: 'Jeda minimal 2 bulan pasca Sempro']
+  max_research_deadline_at timestamp [note: 'Batas maksimal 2 semester (P5)']
+  deadline_warning_sent_at timestamp
+  research_validated_by_sup1_at timestamp
+  research_validated_by_sup2_at timestamp
+  cancelled_reason text
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+}
+
+Table topic_submissions {
+  id uuid [pk]
+  thesis_project_id uuid [not null, ref: > thesis_projects.id]
+  submission_cycle_number int [not null, default: 1, note: 'Siklus 1 untuk KPI K3']
+  proposed_title varchar(300) [not null]
+  proposed_supervisor_2_id uuid [not null, ref: > users.id]
+  draft_proposal_file_url varchar(255) [not null]
+  supporting_docs_url jsonb
+  is_auto_format_valid boolean [default: false, note: 'Cek format otomatis (P1)']
+  consultation_date_with_advisor date
+  sup1_validation_status approval_status_type [default: 'PENDING']
+  sup1_validated_at timestamp
+  sup2_validation_status approval_status_type [default: 'PENDING']
+  sup2_validated_at timestamp
+  kaprodi_approval_status approval_status_type [default: 'PENDING']
+  kaprodi_approved_at timestamp
+  final_decision_status approval_status_type [default: 'PENDING']
+  submitted_at timestamp [not null, note: 'Titik awal KPI K1']
+  sla_deadline_at timestamp [not null, note: 'Boundary Timer 3 Hari Kerja']
+  decided_at timestamp [note: 'Titik akhir KPI K1']
+  rejection_notes text
+}
+
+Table guidance_logs {
+  id uuid [pk]
+  thesis_project_id uuid [not null, ref: > thesis_projects.id]
+  supervisor_id uuid [not null, ref: > users.id]
+  guidance_phase varchar(30) [not null, note: 'PRE_SEMPRO / RESEARCH_AND_PRE_DEFENSE']
+  session_number int [not null]
+  guidance_date date [not null]
+  method varchar(20) [not null]
+  discussion_summary text [not null]
+  progress_file_url varchar(255)
+  validation_status approval_status_type [default: 'PENDING']
+  submitted_at timestamp [not null, note: 'Titik awal KPI K2']
+  sla_deadline_at timestamp [not null, note: 'Boundary Timer 2 Hari Kerja']
+  first_decision_at timestamp [note: 'Titik akhir KPI K2 (Write-Once)']
+  approved_at timestamp
+  lecturer_feedback text
+}
+
+Table rooms {
+  id uuid [pk]
+  room_code varchar(20) [unique, not null]
+  room_name varchar(100) [not null]
+  capacity int
+  is_active boolean [default: true]
+}
+
+Table academic_events {
+  id uuid [pk]
+  thesis_project_id uuid [not null, ref: > thesis_projects.id]
+  event_type event_type_enum [not null, note: 'SEMPRO / SIDANG']
+  attempt_number int [not null, default: 1]
+  manuscript_file_url varchar(255) [not null]
+  verify_krs_and_prereq_status boolean [default: false, note: 'Cabang paralel sistem']
+  prereq_verified_at timestamp
+  sup1_approval_status approval_status_type [default: 'PENDING']
+  sup1_approved_at timestamp
+  sup2_approval_status approval_status_type [default: 'PENDING']
+  sup2_approved_at timestamp
+  kaprodi_approval_status approval_status_type [default: 'PENDING']
+  kaprodi_approved_at timestamp
+  registered_at timestamp [not null]
+  ready_to_schedule_at timestamp [note: 'Titik awal KPI K4 & K7 (Parallel Join)']
+  room_id uuid [ref: > rooms.id]
+  scheduled_start_at timestamp
+  scheduled_end_at timestamp
+  actual_executed_at timestamp [note: 'Titik akhir KPI K4 & K7']
+  event_result event_result_enum [default: 'PENDING']
+  minutes_of_event_notes text
+}
+
+Table event_examiners {
+  id uuid [pk]
+  academic_event_id uuid [not null, ref: > academic_events.id]
+  lecturer_id uuid [not null, ref: > users.id]
+  examiner_role varchar(30) [not null]
+  attendance_status varchar(30) [default: 'SCHEDULED']
+  replaced_by_lecturer_id uuid [ref: > users.id]
+}
+
+Table revision_cycles {
+  id uuid [pk]
+  academic_event_id uuid [not null, ref: > academic_events.id]
+  revision_stage event_type_enum [not null, note: 'SEMPRO (K5, K6) / SIDANG (K8)']
+  cycle_number int [not null, default: 1, note: '1 = validasi pertama']
+  revised_file_url varchar(255) [not null]
+  student_change_log text
+  submitted_at timestamp [not null]
+  sla_deadline_at timestamp [not null, note: 'Boundary Timer 3 Hari Kerja']
+  cycle_decision_status approval_status_type [default: 'PENDING']
+  cycle_completed_at timestamp
+}
+
+Table revision_approvals {
+  id uuid [pk]
+  revision_cycle_id uuid [not null, ref: > revision_cycles.id]
+  examiner_id uuid [not null, ref: > users.id]
+  rubric_criteria_checklist jsonb
+  revision_notes text
+  approval_status approval_status_type [default: 'PENDING']
+  validated_at timestamp
+}
+
+Table assessment_scores {
+  id uuid [pk]
+  academic_event_id uuid [not null, ref: > academic_events.id]
+  evaluator_id uuid [not null, ref: > users.id]
+  evaluator_type varchar(30) [not null]
+  presentation_score decimal(5,2) [not null]
+  mastery_score decimal(5,2) [not null]
+  methodology_and_result_score decimal(5,2) [not null]
+  writing_standard_score decimal(5,2) [not null]
+  weighted_total_score decimal(5,2) [not null]
+  submitted_at timestamp [default: `now()`]
+}
+
+Table sla_reminders {
+  id uuid [pk]
+  target_user_id uuid [not null, ref: > users.id]
+  source_type varchar(50) [not null]
+  source_record_id uuid [not null]
+  channel varchar(20) [not null]
+  message_body text [not null]
+  triggered_at timestamp [default: `now()`]
+  is_resolved boolean [default: false]
+}
+
+Table working_calendar {
+  calendar_date date [pk]
+  is_working_day boolean [not null, default: true]
+  holiday_description varchar(150)
+}
+
