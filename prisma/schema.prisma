@@ -52,9 +52,10 @@ model User {
 
   // Relations as Lecturer / Advisor
   advisedStudents          SiakadStudentRecord[] @relation("AdvisorStudents")
-  supervisedTheses1        ThesisProject[]       @relation("Supervisor1Thesis")
-  supervisedTheses2        ThesisProject[]       @relation("Supervisor2Thesis")
-  proposedTopicSubmissions TopicSubmission[]     @relation("ProposedSupervisor2")
+  supervisedTheses1         ThesisProject[]       @relation("Supervisor1Thesis")
+  supervisedTheses2         ThesisProject[]       @relation("Supervisor2Thesis")
+  proposedTopicSubmissions1 TopicSubmission[]     @relation("ProposedSupervisor1")
+  proposedTopicSubmissions  TopicSubmission[]     @relation("ProposedSupervisor2")
   supervisorGuidanceLogs   GuidanceLog[]         @relation("SupervisorGuidance")
   examinerEvents           EventExaminer[]       @relation("ExaminerLecturer")
   replacedExaminerEvents   EventExaminer[]       @relation("ReplacedExaminerLecturer")
@@ -141,6 +142,7 @@ model TopicSubmission {
   thesisProjectId              String    @map("thesis_project_id")
   submissionCycleNumber        Int       @default(1) @map("submission_cycle_number") // Siklus 1 untuk K3
   proposedTitle                String    @map("proposed_title")
+  proposedSupervisor1Id        String    @map("proposed_supervisor_1_id")
   proposedSupervisor2Id        String    @map("proposed_supervisor_2_id")
   draftProposalFileUrl         String    @map("draft_proposal_file_url")
   supportingDocsUrl            String?   @map("supporting_docs_url") // JSON string
@@ -159,6 +161,7 @@ model TopicSubmission {
   rejectionNotes               String?   @map("rejection_notes")
 
   thesisProject       ThesisProject @relation(fields: [thesisProjectId], references: [id], onDelete: Cascade)
+  proposedSupervisor1 User          @relation("ProposedSupervisor1", fields: [proposedSupervisor1Id], references: [id])
   proposedSupervisor2 User          @relation("ProposedSupervisor2", fields: [proposedSupervisor2Id], references: [id])
 
   @@index([finalDecisionStatus, slaDeadlineAt])

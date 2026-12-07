@@ -216,7 +216,7 @@ export default function MahasiswaDashboard() {
 
             <div className="pt-3 border-t border-border">
               <div className="text-[11px] text-muted-foreground font-medium mb-1">
-                Dosen Wali (Otomatis Ditugaskan Jadi Pembimbing 1):
+                Dosen Wali Akademik (SIAKAD):
               </div>
               <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
                 <UserCheck className="w-4 h-4 text-[#5110f4]" />
@@ -250,6 +250,11 @@ export default function MahasiswaDashboard() {
                   <span className="bg-white px-2 py-0.5 rounded border border-border">
                     Jalur: <strong>{currentProject.entry_path}</strong>
                   </span>
+                  {currentProject.supervisor_1 && (
+                    <span className="bg-white px-2 py-0.5 rounded border border-border">
+                      Dospem 1: <strong>{currentProject.supervisor_1?.fullName}</strong>
+                    </span>
+                  )}
                   {currentProject.supervisor_2 && (
                     <span className="bg-white px-2 py-0.5 rounded border border-border">
                       Dospem 2: <strong>{currentProject.supervisor_2?.fullName}</strong>
@@ -262,7 +267,7 @@ export default function MahasiswaDashboard() {
               <div className="flex flex-wrap gap-3 pt-2">
                 {currentStatus === "TOPIC_SUBMISSION" && (
                   <div className="w-full p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
-                    Pengajuan topik Anda sedang dalam antrean validasi oleh Dospem 1, Dospem 2, dan Kaprodi (Batas SLA: 3 Hari Kerja).
+                    Pengajuan topik Anda sedang dalam antrean validasi oleh Dosen Pembimbing 1 dan Dosen Pembimbing 2 (Batas SLA: 3 Hari Kerja).
                   </div>
                 )}
 

@@ -98,7 +98,7 @@ export default function MahasiswaSidangPage() {
       }
 
       setSuccessMessage(
-        "Pendaftaran Sidang Skripsi berhasil! Menunggu persetujuan berjenjang Dospem 1 & 2 serta Kaprodi."
+        "Pendaftaran Sidang Skripsi berhasil! Alur Persetujuan Bertahap aktif: menunggu persetujuan Dospem 1 & 2, lalu Kaprodi."
       );
       setTimeout(() => {
         fetchData();

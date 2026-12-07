@@ -156,7 +156,7 @@ export default function KaprodiKpiDashboardPage() {
                 Perbandingan Durasi Proses As-Is vs Capaian To-Be (Hari Kerja)
               </h3>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                Menampilkan penghematan waktu tunggu setelah otomasi Boundary Timer & Parallel Gateway (+)
+                Menampilkan penghematan waktu tunggu setelah otomasi Boundary Timer &amp; Persetujuan Bertahap + Auto-Scheduling
               </p>
             </div>
             <button

@@ -297,7 +297,7 @@ export function AppShell({ children }: AppShellProps) {
             },
             {
               href: "/admin/master-kalender-timer",
-              label: "Kalender Kerja & SLA",
+              label: "Master Kuota, Kalender & SLA",
               icon: Clock,
             },
           ],
@@ -337,11 +337,12 @@ export function AppShell({ children }: AppShellProps) {
       ],
     },
     {
-      category: "Dosen Pembimbing & Penguji (8 Dosen — 4 Bidang)",
+      category: "Dosen Pembimbing & Penguji (9 Dosen — 4 Bidang)",
       users: [
-        { name: "Dr. Firman Arifin", nim: "197507102000031003", label: "Bidang TPL (Dospem 1 / Wali)", role: "DOSEN" },
-        { name: "Gita Indah, M.Kom.", nim: "198308152008121004", label: "Bidang TPL (Dospem 2 / Penguji)", role: "DOSEN" },
+        { name: "Dr. Firman Arifin", nim: "197507102000031003", label: "Bidang TPL (Dospem / Penguji)", role: "DOSEN" },
+        { name: "Gita Indah, M.Kom.", nim: "198308152008121004", label: "Bidang TPL (Dospem / Penguji)", role: "DOSEN" },
         { name: "Dr. Eko Prasetyo", nim: "198202022006021002", label: "Bidang KK (Dospem / Penguji)", role: "DOSEN" },
+        { name: "Dr. Wahyudi Setiawan", nim: "198105102006041009", label: "Bidang KK (Dospem / Penguji)", role: "DOSEN" },
         { name: "Drs. Bambang Hariyanto", nim: "198001012005011001", label: "Bidang KK (Penguji • Kuota Penuh)", role: "DOSEN" },
         { name: "Indah Lestari, M.Eng.", nim: "198411252009122006", label: "Bidang NLP (Dospem / Penguji)", role: "DOSEN" },
         { name: "Dr. Arif Muntasa", nim: "197608122002121007", label: "Bidang NLP (Dospem / Penguji)", role: "DOSEN" },

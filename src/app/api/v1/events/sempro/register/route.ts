@@ -135,9 +135,10 @@ export async function POST(req: NextRequest) {
     const now = new Date();
 
     // =========================================================================
-    // PARALLEL GATEWAY (+) SPLIT:
-    // Cabang 1: Sistem memverifikasi syarat bimbingan & validitas berkas (selesai)
-    // Cabang 2: Request approval ke Dospem 1, Dospem 2, dan Kaprodi (PENDING)
+    // ALUR PERSETUJUAN BERTAHAP (SEQUENTIAL):
+    // Tahap 1: Sistem memverifikasi syarat bimbingan & validitas berkas (selesai)
+    // Tahap 2: Menunggu persetujuan Dospem 1 & Dospem 2
+    // Tahap 3: Setelah kedua pembimbing ACC, terbuka untuk persetujuan Kaprodi
     // =========================================================================
     const newEvent = await prisma.academicEvent.create({
       data: {
@@ -145,11 +146,11 @@ export async function POST(req: NextRequest) {
         eventType: "SEMPRO",
         attemptNumber,
         manuscriptFileUrl: manuscriptFileUrl!,
-        verifyKrsAndPrereqStatus: true, // Cabang 1: Terverifikasi oleh sistem
+        verifyKrsAndPrereqStatus: true, // Tahap 1: Terverifikasi otomatis oleh sistem
         prereqVerifiedAt: now,
-        sup1ApprovalStatus: "PENDING", // Cabang 2: Paralel Dospem 1
-        sup2ApprovalStatus: "PENDING", // Cabang 2: Paralel Dospem 2
-        kaprodiApprovalStatus: "PENDING", // Cabang 2: Paralel Kaprodi
+        sup1ApprovalStatus: "PENDING", // Tahap 2: Persetujuan Dospem 1
+        sup2ApprovalStatus: "PENDING", // Tahap 2: Persetujuan Dospem 2
+        kaprodiApprovalStatus: "PENDING", // Tahap 3: Persetujuan Kaprodi (terkunci sampai Dospem 1 & 2 ACC)
         registeredAt: now,
         eventResult: "PENDING",
       },
@@ -162,7 +163,7 @@ export async function POST(req: NextRequest) {
     });
 
     return apiSuccess(
-      "Pendaftaran Seminar Proposal berhasil diajukan. Parallel Gateway (+) aktif menunggu persetujuan Dospem 1, Dospem 2, dan Kaprodi.",
+      "Pendaftaran Seminar Proposal berhasil diajukan. Alur Persetujuan Bertahap aktif: menunggu persetujuan Dospem 1 & Dospem 2 sebelum diteruskan ke Kaprodi.",
       {
         data: {
           academic_event_id: newEvent.id,

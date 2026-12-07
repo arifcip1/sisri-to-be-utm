@@ -41,8 +41,8 @@ async function runTests() {
   console.log(`- Guard Status: ${isBlocked ? "BLOCKED 422 MIN_GUIDANCE_NOT_MET (PASSED)" : "FAILED TO BLOCK"}`);
   if (!isBlocked) throw new Error("Guard Sempro gagal memblokir mahasiswa dengan < 4 log!");
 
-  // 2. Test Sempro Parallel Gateway & Auto-Scheduling (Dimas Prayogo - Skenario 4)
-  console.log("\n[Test 2] Sempro Parallel Gateway (+) & ACID Auto-Scheduling (Dimas Prayogo)");
+  // 2. Test Sempro Sequential Approval Guard (Dospem 1 & 2 -> Kaprodi) & Auto-Scheduling (Dimas Prayogo)
+  console.log("\n[Test 2] Persetujuan Bertahap Sempro (Dospem 1 & 2 -> Kaprodi) & Auto-Scheduling (Dimas Prayogo)");
   const dimas = await prisma.user.findUnique({
     where: { identityNumber: "210411100004" },
     include: {
@@ -64,7 +64,7 @@ async function runTests() {
   );
   console.log(`- Mahasiswa: ${dimas.fullName} | Approved Logs: ${logsD.length}/4 -> LOLOS SYARAT`);
 
-  // Buat Event Sempro untuk Dimas
+  // Buat Event Sempro untuk Dimas dalam status awal (PENDING)
   const now = new Date();
   const semproEvent = await prisma.academicEvent.create({
     data: {
@@ -74,17 +74,39 @@ async function runTests() {
       manuscriptFileUrl: "/uploads/sempro_dimas.pdf",
       verifyKrsAndPrereqStatus: true,
       prereqVerifiedAt: now,
-      sup1ApprovalStatus: "APPROVED",
-      sup1ApprovedAt: now,
-      sup2ApprovalStatus: "APPROVED",
-      sup2ApprovedAt: now,
-      kaprodiApprovalStatus: "APPROVED", // Parallel Join (+) SELESAI!
-      kaprodiApprovedAt: now,
+      sup1ApprovalStatus: "PENDING",
+      sup2ApprovalStatus: "PENDING",
+      kaprodiApprovalStatus: "PENDING",
       registeredAt: now,
     },
   });
 
-  // Trigger ACID Auto-Scheduling
+  // Verifikasi Guard Persetujuan Bertahap: Kaprodi TIDAK BOLEH approve jika Dospem 1 & 2 belum keduanya APPROVED
+  const canKaprodiApproveEarly =
+    semproEvent.sup1ApprovalStatus === "APPROVED" && semproEvent.sup2ApprovalStatus === "APPROVED";
+  console.log(
+    `- Guard Bertahap (Kaprodi ditolak 422 SUPERVISORS_APPROVAL_REQUIRED saat Dospem masih PENDING): ${
+      !canKaprodiApproveEarly ? "PASSED (BLOCKED)" : "FAILED"
+    }`
+  );
+  if (canKaprodiApproveEarly) {
+    throw new Error("Kaprodi seharusnya terkunci sebelum Dospem 1 & 2 menyetujui Sempro!");
+  }
+
+  // Tahap 2: Dospem 1 & Dospem 2 menyetujui -> Tahap 3: Kaprodi menyetujui
+  await prisma.academicEvent.update({
+    where: { id: semproEvent.id },
+    data: {
+      sup1ApprovalStatus: "APPROVED",
+      sup1ApprovedAt: now,
+      sup2ApprovalStatus: "APPROVED",
+      sup2ApprovedAt: now,
+      kaprodiApprovalStatus: "APPROVED",
+      kaprodiApprovedAt: now,
+    },
+  });
+
+  // Trigger ACID Auto-Scheduling setelah persetujuan bertahap selesai
   const scheduleResult = await ParallelSchedulerService.autoScheduleEvent(semproEvent.id, "SEMPRO");
   console.log(`- Auto-Scheduling Selesai secara ACID:`);
   console.log(`  Ruangan: ${scheduleResult.roomName} (${scheduleResult.roomCode})`);

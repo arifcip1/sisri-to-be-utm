@@ -154,8 +154,8 @@ async function main() {
     },
   });
 
-  // 8 Dosen Lintas 4 Bidang Keahlian (Setiap bidang punya >= 2 dosen agar selalu tersedia calon Dospem 2!)
-  // Bidang KK (Kecerdasan Komputasional): 1 kuota penuh (demo P1) + 1 kuota tersedia
+  // 9 Dosen Lintas 4 Bidang Keahlian (Setiap bidang punya >= 2 dosen berkuota aktif agar selalu tersedia Calon Dospem 1 & 2!)
+  // Bidang KK (Kecerdasan Komputasional): 1 kuota penuh (demo P1) + 2 kuota tersedia
   const dosenKkFull = await prisma.user.create({
     data: {
       identityNumber: "198001012005011001",
@@ -175,6 +175,19 @@ async function main() {
       fullName: "Dr. Eko Prasetyo, S.Kom., M.Kom.",
       email: "eko.kk@trunojoyo.ac.id",
       phoneWhatsapp: "081234567812",
+      passwordHash,
+      role: "DOSEN",
+      researchFieldId: kk.id,
+      supervisionQuota: 5,
+    },
+  });
+
+  const dosenKkOpen2 = await prisma.user.create({
+    data: {
+      identityNumber: "198105102006041009",
+      fullName: "Dr. Wahyudi Setiawan, S.Kom., M.Kom.",
+      email: "wahyudi.kk@trunojoyo.ac.id",
+      phoneWhatsapp: "081234567819",
       passwordHash,
       role: "DOSEN",
       researchFieldId: kk.id,
@@ -397,6 +410,7 @@ async function main() {
       thesisProjectId: projectD.id,
       submissionCycleNumber: 1,
       proposedTitle: projectD.currentTitle,
+      proposedSupervisor1Id: dosenRpl1.id,
       proposedSupervisor2Id: dosenRpl2.id,
       draftProposalFileUrl: "/uploads/proposal_dimas_disetujui.pdf",
       isAutoFormatValid: true,
@@ -406,8 +420,7 @@ async function main() {
       sup1ValidatedAt: dimasTopicDecDate,
       sup2ValidationStatus: "APPROVED",
       sup2ValidatedAt: dimasTopicDecDate,
-      kaprodiApprovalStatus: "APPROVED",
-      kaprodiApprovedAt: dimasTopicDecDate,
+      kaprodiApprovalStatus: "NOT_REQUIRED",
       decidedAt: dimasTopicDecDate,
       finalDecisionStatus: "APPROVED",
     },
@@ -489,6 +502,7 @@ async function main() {
       thesisProjectId: projectE.id,
       submissionCycleNumber: 1,
       proposedTitle: projectE.currentTitle,
+      proposedSupervisor1Id: dosenRpl1.id,
       proposedSupervisor2Id: dosenIoTOpen.id,
       draftProposalFileUrl: "/uploads/proposal_eka_disetujui.pdf",
       isAutoFormatValid: true,
@@ -498,8 +512,7 @@ async function main() {
       sup1ValidatedAt: ekaTopicDecDate,
       sup2ValidationStatus: "APPROVED",
       sup2ValidatedAt: ekaTopicDecDate,
-      kaprodiApprovalStatus: "APPROVED",
-      kaprodiApprovedAt: ekaTopicDecDate,
+      kaprodiApprovalStatus: "NOT_REQUIRED",
       decidedAt: ekaTopicDecDate,
       finalDecisionStatus: "APPROVED",
     },
@@ -577,11 +590,13 @@ async function main() {
       thesisProjectId: projectF.id,
       submissionCycleNumber: 1,
       proposedTitle: "Penerapan Arsitektur Domain-Driven Design pada SISRI To-Be",
+      proposedSupervisor1Id: dosenRpl1.id,
       proposedSupervisor2Id: dosenRpl2.id,
       draftProposalFileUrl: "/uploads/proposal_farhan.pdf",
       isAutoFormatValid: true,
       submittedAt: new Date(Date.now() - 5 * 86400000),
       slaDeadlineAt: new Date(Date.now() - 2 * 86400000), // MELEWATI SLA!
+      kaprodiApprovalStatus: "NOT_REQUIRED",
       finalDecisionStatus: "PENDING",
     },
   });
@@ -634,6 +649,7 @@ async function main() {
       thesisProjectId: projectG.id,
       submissionCycleNumber: 1,
       proposedTitle: projectG.currentTitle,
+      proposedSupervisor1Id: dosenRpl1.id,
       proposedSupervisor2Id: dosenKbj.id,
       draftProposalFileUrl: "/uploads/proposal_gilang_lama.pdf",
       isAutoFormatValid: true,
@@ -643,8 +659,7 @@ async function main() {
       sup1ValidatedAt: gilangTopicDecDate,
       sup2ValidationStatus: "APPROVED",
       sup2ValidatedAt: gilangTopicDecDate,
-      kaprodiApprovalStatus: "APPROVED",
-      kaprodiApprovedAt: gilangTopicDecDate,
+      kaprodiApprovalStatus: "NOT_REQUIRED",
       decidedAt: gilangTopicDecDate,
       finalDecisionStatus: "APPROVED",
     },
@@ -725,6 +740,7 @@ async function main() {
         thesisProjectId: proj.id,
         submissionCycleNumber: 1,
         proposedTitle: proj.currentTitle,
+        proposedSupervisor1Id: dosenRpl1.id,
         proposedSupervisor2Id: dosenRpl2.id,
         draftProposalFileUrl: `/uploads/${item.nim}_proposal.pdf`,
         isAutoFormatValid: true,
@@ -734,8 +750,7 @@ async function main() {
         sup1ValidatedAt: topicDecided,
         sup2ValidationStatus: firstTopicStatus,
         sup2ValidatedAt: topicDecided,
-        kaprodiApprovalStatus: firstTopicStatus,
-        kaprodiApprovedAt: topicDecided,
+        kaprodiApprovalStatus: "NOT_REQUIRED",
         decidedAt: topicDecided,
         finalDecisionStatus: firstTopicStatus,
       },
@@ -749,6 +764,7 @@ async function main() {
           thesisProjectId: proj.id,
           submissionCycleNumber: 2,
           proposedTitle: `${proj.currentTitle} (Revisi)`,
+          proposedSupervisor1Id: dosenRpl1.id,
           proposedSupervisor2Id: dosenRpl2.id,
           draftProposalFileUrl: `/uploads/${item.nim}_proposal_v2.pdf`,
           isAutoFormatValid: true,
@@ -758,8 +774,7 @@ async function main() {
           sup1ValidatedAt: topic2Decided,
           sup2ValidationStatus: "APPROVED",
           sup2ValidatedAt: topic2Decided,
-          kaprodiApprovalStatus: "APPROVED",
-          kaprodiApprovedAt: topic2Decided,
+          kaprodiApprovalStatus: "NOT_REQUIRED",
           decidedAt: topic2Decided,
           finalDecisionStatus: "APPROVED",
         },

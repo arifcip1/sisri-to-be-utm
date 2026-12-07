@@ -192,7 +192,7 @@ export default function AntreanValidasiDosenPage() {
       } else {
         setFeedback({
           type: "success",
-          message: data.message || "Persetujuan berhasil dicatat. Parallel Join (+) terupdate.",
+          message: data.message || "Persetujuan berhasil dicatat. Status persetujuan bertahap diperbarui.",
         });
         fetchData();
       }
@@ -374,7 +374,7 @@ export default function AntreanValidasiDosenPage() {
                           {sub.student?.fullName} ({sub.student?.identityNumber})
                         </span>
                         <span className="text-[10px] bg-[#5110f4]/10 text-[#5110f4] px-2 py-0.5 rounded border border-[#5110f4]/20 font-bold">
-                          Peran Anda: {isSup1 ? "Dospem 1 (Wali)" : isSup2 ? "Calon Dospem 2" : "Dosen"}
+                          Peran Anda: {isSup1 ? "Dosen Pembimbing 1" : isSup2 ? "Dosen Pembimbing 2" : "Dosen"}
                         </span>
                         <span className="text-[10px] bg-muted px-2 py-0.5 rounded border border-border font-medium">
                           Siklus #{sub.submission_cycle_number}
@@ -395,13 +395,10 @@ export default function AntreanValidasiDosenPage() {
 
                       <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
                         <div>
-                          Dospem 1: <strong className="text-foreground">{sub.supervisor_1?.fullName}</strong> ({sub.validation_status.sup1_status})
+                          Dosen Pembimbing 1: <strong className="text-foreground">{sub.supervisor_1?.fullName}</strong> ({sub.validation_status.sup1_status})
                         </div>
                         <div>
-                          Dospem 2: <strong className="text-foreground">{sub.supervisor_2?.fullName}</strong> ({sub.validation_status.sup2_status})
-                        </div>
-                        <div>
-                          Kaprodi: <strong className="text-foreground">{sub.validation_status.kaprodi_status}</strong>
+                          Dosen Pembimbing 2: <strong className="text-foreground">{sub.supervisor_2?.fullName}</strong> ({sub.validation_status.sup2_status})
                         </div>
                       </div>
 

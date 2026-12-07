@@ -13,6 +13,9 @@ import {
   Bell,
   ChevronLeft,
   ChevronRight,
+  Users,
+  Save,
+  Minus,
 } from "lucide-react";
 
 const MONTH_NAMES = [
@@ -49,6 +52,79 @@ export default function MasterKalenderTimerPage() {
   const [newDesc, setNewDesc] = useState("");
   const [addingHoliday, setAddingHoliday] = useState(false);
 
+  // Master Kuota Dosen (UC-P6)
+  const [lecturers, setLecturers] = useState<any[]>([]);
+  const [researchFields, setResearchFields] = useState<any[]>([]);
+  const [loadingLecturers, setLoadingLecturers] = useState(true);
+  const [filterFieldCode, setFilterFieldCode] = useState<string>("ALL");
+  const [quotaDrafts, setQuotaDrafts] = useState<Record<string, number>>({});
+  const [savingLecturerId, setSavingLecturerId] = useState<string | null>(null);
+  const [quotaFeedback, setQuotaFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+
+  const fetchLecturers = async () => {
+    setLoadingLecturers(true);
+    try {
+      const token = localStorage.getItem("sisri_token");
+      const res = await fetch("/api/v1/master/lecturers", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await res.json();
+      if (data.success) {
+        const list = data.data?.lecturers || [];
+        setLecturers(list);
+        setResearchFields(data.data?.research_fields || []);
+        const drafts: Record<string, number> = {};
+        for (const lec of list) {
+          drafts[lec.id] = lec.supervision_quota;
+        }
+        setQuotaDrafts(drafts);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoadingLecturers(false);
+    }
+  };
+
+  const handleSaveQuota = async (lecturerId: string) => {
+    const newQuota = quotaDrafts[lecturerId];
+    if (newQuota === undefined || newQuota < 0 || !Number.isInteger(newQuota)) {
+      setQuotaFeedback({ type: "error", message: "Nilai kuota harus berupa bilangan bulat minimal 0." });
+      return;
+    }
+
+    setSavingLecturerId(lecturerId);
+    setQuotaFeedback(null);
+    try {
+      const token = localStorage.getItem("sisri_token");
+      const res = await fetch(`/api/v1/lecturers/${lecturerId}/quota`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ supervision_quota: newQuota }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setQuotaFeedback({ type: "error", message: data.message || "Gagal memperbarui kuota dosen." });
+      } else {
+        setQuotaFeedback({ type: "success", message: data.message || "Kuota dosen berhasil diperbarui." });
+        setLecturers((prev) =>
+          prev.map((lec) =>
+            lec.id === lecturerId
+              ? { ...lec, supervision_quota: newQuota, is_quota_full: newQuota <= 0 }
+              : lec
+          )
+        );
+      }
+    } catch {
+      setQuotaFeedback({ type: "error", message: "Terjadi kesalahan jaringan saat menyimpan kuota." });
+    } finally {
+      setSavingLecturerId(null);
+    }
+  };
+
   const fetchCalendar = async () => {
     setLoadingCalendar(true);
     try {
@@ -68,6 +144,7 @@ export default function MasterKalenderTimerPage() {
   useEffect(() => {
     setMounted(true);
     fetchCalendar();
+    fetchLecturers();
   }, []);
 
   const handleTriggerTimerSimulation = async () => {
@@ -180,6 +257,11 @@ export default function MasterKalenderTimerPage() {
       .sort((a, b) => a.date.localeCompare(b.date));
   }, [holidays, selectedMonth, selectedYear]);
 
+  const filteredLecturers = useMemo(() => {
+    if (filterFieldCode === "ALL") return lecturers;
+    return lecturers.filter((l) => l.research_field?.code === filterFieldCode);
+  }, [lecturers, filterFieldCode]);
+
   if (!mounted) return null;
 
   return (
@@ -187,11 +269,189 @@ export default function MasterKalenderTimerPage() {
       {/* Header Bersih */}
       <div className="border-b border-[#e4dcf5] pb-4">
         <h1 className="text-xl sm:text-2xl font-extrabold text-[#0a0118] tracking-tight">
-          Kalender Kerja & Pemeriksaan SLA
+          Master Data Kuota Dosen, Kalender Kerja &amp; SLA
         </h1>
         <p className="text-xs text-[#52456b] mt-1">
-          Kelola daftar hari libur resmi akademik per bulan dan jalankan pengecekan batas waktu validasi serta batas masa penelitian 2 semester.
+          Kelola kuota bimbingan dosen per bidang minat (UC-P6), daftar hari libur resmi akademik per bulan, dan jalankan pengecekan batas waktu SLA.
         </p>
+      </div>
+
+      {/* Section 0: Master Kuota Bimbingan Dosen (UC-P6) */}
+      <div className="bg-white rounded-2xl border border-[#e4dcf5] p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#e4dcf5] pb-4">
+          <div>
+            <h2 className="text-base font-bold text-[#0a0118] flex items-center gap-2">
+              <Users className="w-4.5 h-4.5 text-[#5110f4]" />
+              Master Kuota Bimbingan Dosen (UC-P6)
+            </h2>
+            <p className="text-xs text-[#52456b] mt-0.5">
+              Atur sisa kuota bimbingan aktif per dosen. Kuota juga otomatis berkurang 1 saat pengajuan topik disetujui oleh Dospem 1 &amp; 2.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={filterFieldCode}
+              onChange={(e) => setFilterFieldCode(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-[#e4dcf5] bg-[#f8f5ff] text-xs font-bold text-[#0a0118] focus:outline-none focus:ring-2 focus:ring-[#5110f4]/30"
+            >
+              <option value="ALL">Semua Bidang ({lecturers.length} Dosen)</option>
+              {researchFields.map((f) => (
+                <option key={f.id} value={f.code}>
+                  {f.code} — {f.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={fetchLecturers}
+              className="p-2 rounded-xl border border-[#e4dcf5] hover:bg-[#f1ecf9] text-[#5110f4]"
+              title="Muat Ulang Master Dosen"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {quotaFeedback && (
+          <div
+            className={`p-3.5 rounded-xl border text-xs flex items-center gap-2 font-medium ${
+              quotaFeedback.type === "success"
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-red-50 border-red-200 text-red-800"
+            }`}
+          >
+            {quotaFeedback.type === "success" ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+            )}
+            <span>{quotaFeedback.message}</span>
+          </div>
+        )}
+
+        {loadingLecturers ? (
+          <div className="py-10 text-center text-xs text-[#52456b] flex items-center justify-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin text-[#5110f4]" />
+            Memuat daftar master dosen...
+          </div>
+        ) : filteredLecturers.length === 0 ? (
+          <div className="py-8 text-center text-xs text-[#52456b]">
+            Tidak ada dosen pada bidang keahlian yang dipilih.
+          </div>
+        ) : (
+          <div className="overflow-x-auto border border-[#e4dcf5] rounded-2xl">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#f8f5ff] border-b border-[#e4dcf5] text-[11px] font-extrabold text-[#52456b] uppercase">
+                  <th className="py-3 px-4">Dosen &amp; NIP</th>
+                  <th className="py-3 px-4">Bidang Minat</th>
+                  <th className="py-3 px-4 text-center">Bimbingan Aktif</th>
+                  <th className="py-3 px-4 text-center">Status Kuota</th>
+                  <th className="py-3 px-4 text-right">Kelola Sisa Kuota</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#e4dcf5]">
+                {filteredLecturers.map((lec) => {
+                  const draftVal = quotaDrafts[lec.id] ?? lec.supervision_quota;
+                  const isDirty = draftVal !== lec.supervision_quota;
+                  const isSaving = savingLecturerId === lec.id;
+
+                  return (
+                    <tr key={lec.id} className="hover:bg-[#f8f5ff]/50 transition">
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-[#0a0118]">{lec.full_name}</div>
+                        <div className="text-[11px] font-mono text-[#52456b]">{lec.identity_number}</div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span className="px-2.5 py-1 rounded-lg bg-[#f1ecf9] text-[#5110f4] font-bold text-[11px]">
+                          {lec.research_field?.code || "-"}
+                        </span>
+                        <span className="text-[11px] text-[#52456b] ml-2 hidden md:inline">
+                          {lec.research_field?.name || "Umum"}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-center font-bold text-[#0a0118]">
+                        {lec.active_supervisions_count} Mhs
+                      </td>
+                      <td className="py-3.5 px-4 text-center">
+                        <span
+                          className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+                            lec.supervision_quota > 0
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-red-50 text-red-700 border-red-200"
+                          }`}
+                        >
+                          {lec.supervision_quota > 0
+                            ? `Tersedia (${lec.supervision_quota})`
+                            : "KUOTA PENUH (0)"}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setQuotaDrafts((prev) => ({
+                                ...prev,
+                                [lec.id]: Math.max(0, (prev[lec.id] ?? lec.supervision_quota) - 1),
+                              }))
+                            }
+                            className="p-1.5 rounded-lg border border-[#e4dcf5] bg-white hover:bg-[#f1ecf9] text-[#0a0118]"
+                            title="Kurangi 1"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            aria-label={`Kuota ${lec.full_name}`}
+                            value={draftVal}
+                            onChange={(e) => {
+                              const parsed = parseInt(e.target.value, 10);
+                              setQuotaDrafts((prev) => ({
+                                ...prev,
+                                [lec.id]: Number.isNaN(parsed) ? 0 : Math.max(0, Math.min(100, parsed)),
+                              }));
+                            }}
+                            className="w-16 text-center py-1.5 px-2 rounded-lg border border-[#e4dcf5] bg-white font-bold text-[#0a0118] focus:outline-none focus:ring-2 focus:ring-[#5110f4]/30"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setQuotaDrafts((prev) => ({
+                                ...prev,
+                                [lec.id]: Math.min(100, (prev[lec.id] ?? lec.supervision_quota) + 1),
+                              }))
+                            }
+                            className="p-1.5 rounded-lg border border-[#e4dcf5] bg-white hover:bg-[#f1ecf9] text-[#0a0118]"
+                            title="Tambah 1"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSaveQuota(lec.id)}
+                            disabled={isSaving || !isDirty}
+                            className="ml-1 px-3 py-1.5 rounded-lg bg-[#5110f4] hover:bg-[#4209cf] text-white font-bold text-[11px] flex items-center gap-1 transition disabled:opacity-40"
+                          >
+                            {isSaving ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Save className="w-3.5 h-3.5" />
+                            )}
+                            Simpan
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Section 1: Pemicu Pengecekan SLA */}

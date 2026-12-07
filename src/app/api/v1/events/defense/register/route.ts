@@ -142,9 +142,10 @@ export async function POST(req: NextRequest) {
     const attemptNumber = (lastDefense?.attemptNumber ?? 0) + 1;
 
     // =========================================================================
-    // PARALLEL GATEWAY (+) SPLIT UNTUK SIDANG:
-    // Cabang 1: Sistem memverifikasi syarat KRS & Cooldown (lolos)
-    // Cabang 2: Approval berjenjang (Dospem 1 & 2 duluan -> Kaprodi)
+    // ALUR PERSETUJUAN BERTAHAP UNTUK SIDANG:
+    // Tahap 1: Sistem memverifikasi syarat KRS & Cooldown 2 bulan (lolos)
+    // Tahap 2: Persetujuan Dospem 1 & Dospem 2
+    // Tahap 3: Persetujuan Kaprodi -> Auto-Schedule
     // =========================================================================
     const newDefenseEvent = await prisma.academicEvent.create({
       data: {
@@ -168,7 +169,7 @@ export async function POST(req: NextRequest) {
     });
 
     return apiSuccess(
-      "Pendaftaran Sidang Skripsi berhasil! Syarat KRS & jeda 2 bulan terverifikasi otomatis. Menunggu persetujuan berjenjang Dospem dan Kaprodi.",
+      "Pendaftaran Sidang Skripsi berhasil! Syarat KRS & jeda 2 bulan terverifikasi otomatis. Alur Persetujuan Bertahap aktif: menunggu Dospem 1 & 2, lalu Kaprodi.",
       {
         data: {
           academic_event_id: newDefenseEvent.id,

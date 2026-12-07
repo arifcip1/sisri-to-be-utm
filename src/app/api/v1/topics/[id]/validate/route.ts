@@ -5,7 +5,9 @@ import { apiSuccess, apiError } from "@/lib/api-response";
 
 /**
  * PATCH /api/v1/topics/{id}/validate
- * Validasi pengajuan topik oleh Dospem 1, Dospem 2, atau Kaprodi (Rekam decided_at K1 & K3)
+ * Validasi pengajuan topik HANYA oleh Calon Dospem 1 & Calon Dospem 2 (tanpa Kaprodi).
+ * Saat keduanya menyetujui (APPROVED), status proyek masuk GUIDANCE_PROPOSAL dan
+ * kuota bimbingan masing-masing dosen otomatis berkurang 1 secara atomik (idempoten).
  */
 export async function PATCH(
   req: NextRequest,
@@ -16,10 +18,10 @@ export async function PATCH(
     const { user, errorResponse } = await getAuthenticatedUser(req);
     if (errorResponse || !user) return errorResponse!;
 
-    if (user.role === "MAHASISWA") {
+    if (user.role !== "DOSEN") {
       return apiError({
         errorCode: "ROLE_ACCESS_DENIED",
-        message: "Mahasiswa tidak memiliki wewenang untuk memvalidasi topik.",
+        message: "Hanya Dosen Pembimbing 1 dan Dosen Pembimbing 2 yang berwenang memvalidasi pengajuan topik.",
         status: 403,
       });
     }
@@ -51,19 +53,20 @@ export async function PATCH(
     }
 
     const now = new Date();
-    const isSupervisor1 = submission.thesisProject.supervisor1Id === user.userId;
-    const isSupervisor2 = submission.proposedSupervisor2Id === user.userId;
-    const isKaprodi = user.role === "KAPRODI";
+    const sup1Id = submission.proposedSupervisor1Id || submission.thesisProject.supervisor1Id;
+    const sup2Id = submission.proposedSupervisor2Id;
+    const isSupervisor1 = sup1Id === user.userId;
+    const isSupervisor2 = sup2Id === user.userId;
 
-    if (!isSupervisor1 && !isSupervisor2 && !isKaprodi) {
+    if (!isSupervisor1 && !isSupervisor2) {
       return apiError({
         errorCode: "ROLE_ACCESS_DENIED",
-        message: "Anda bukan Dosen Pembimbing maupun Kaprodi untuk topik ini.",
+        message: "Anda bukan Calon Dosen Pembimbing 1 maupun Calon Dosen Pembimbing 2 untuk pengajuan topik ini.",
         status: 403,
       });
     }
 
-    // Siapkan update data sesuai siapa yang memvalidasi
+    // Siapkan update data sesuai dosen yang memvalidasi
     const updateData: any = {};
 
     if (isSupervisor1) {
@@ -74,65 +77,96 @@ export async function PATCH(
       updateData.sup2ValidationStatus = status;
       updateData.sup2ValidatedAt = now;
     }
-    if (isKaprodi) {
-      updateData.kaprodiApprovalStatus = status;
-      updateData.kaprodiApprovedAt = now;
-    }
 
-    // Evaluasi Keputusan Akhir State Machine
+    // Evaluasi Keputusan Akhir State Machine (Hanya Dospem 1 & Dospem 2)
     const nextSup1 = isSupervisor1 ? status : submission.sup1ValidationStatus;
     const nextSup2 = isSupervisor2 ? status : submission.sup2ValidationStatus;
-    const nextKaprodi = isKaprodi ? status : submission.kaprodiApprovalStatus;
 
     let finalDecision = submission.finalDecisionStatus;
     let newProjectStatus = submission.thesisProject.projectStatus;
+    let quotaDecremented = false;
 
-    if (status === "REJECTED") {
-      finalDecision = "REJECTED";
-      updateData.finalDecisionStatus = "REJECTED";
-      updateData.decidedAt = now; // K1 Titik Akhir
-      updateData.rejectionNotes = notes || "Pengajuan topik ditolak oleh validator.";
-      // project_status tetap TOPIC_SUBMISSION, siap untuk pengajuan siklus berikutnya (N+1)
-    } else if (nextSup1 === "APPROVED" && nextSup2 === "APPROVED" && nextKaprodi === "APPROVED") {
-      finalDecision = "APPROVED";
-      updateData.finalDecisionStatus = "APPROVED";
-      updateData.decidedAt = now; // K1 Titik Akhir
-      newProjectStatus = "GUIDANCE_PROPOSAL";
-
-      // Update status proyek menjadi GUIDANCE_PROPOSAL
-      await prisma.thesisProject.update({
-        where: { id: submission.thesisProjectId },
-        data: { projectStatus: "GUIDANCE_PROPOSAL" },
+    const updated = await prisma.$transaction(async (tx) => {
+      // Baca ulang di dalam transaksi untuk menjamin idempotensi pemotongan kuota
+      const currentSub = await tx.topicSubmission.findUnique({
+        where: { id: submissionId },
+        include: { thesisProject: true },
       });
-    }
 
-    const updated = await prisma.topicSubmission.update({
-      where: { id: submissionId },
-      data: updateData,
-      include: {
-        thesisProject: {
-          include: { student: { select: { fullName: true, identityNumber: true } } },
+      if (!currentSub) {
+        throw new Error("NOT_FOUND");
+      }
+
+      const wasAlreadyApproved = currentSub.finalDecisionStatus === "APPROVED";
+
+      if (status === "REJECTED") {
+        finalDecision = "REJECTED";
+        updateData.finalDecisionStatus = "REJECTED";
+        updateData.decidedAt = now; // K1 Titik Akhir
+        updateData.rejectionNotes = notes || "Pengajuan topik ditolak oleh dosen pembimbing.";
+      } else if (nextSup1 === "APPROVED" && nextSup2 === "APPROVED") {
+        finalDecision = "APPROVED";
+        updateData.finalDecisionStatus = "APPROVED";
+        updateData.decidedAt = currentSub.decidedAt || now; // K1 Titik Akhir
+        newProjectStatus = "GUIDANCE_PROPOSAL";
+
+        // Update status proyek menjadi GUIDANCE_PROPOSAL dan pastikan kedua pembimbing tersimpan
+        await tx.thesisProject.update({
+          where: { id: currentSub.thesisProjectId },
+          data: {
+            projectStatus: "GUIDANCE_PROPOSAL",
+            supervisor1Id: sup1Id,
+            supervisor2Id: sup2Id,
+          },
+        });
+
+        // Potong kuota bimbingan masing-masing dosen sebesar 1 (hanya sekali / idempoten & tidak boleh minus)
+        if (!wasAlreadyApproved) {
+          await tx.user.updateMany({
+            where: { id: sup1Id, supervisionQuota: { gt: 0 } },
+            data: { supervisionQuota: { decrement: 1 } },
+          });
+          await tx.user.updateMany({
+            where: { id: sup2Id, supervisionQuota: { gt: 0 } },
+            data: { supervisionQuota: { decrement: 1 } },
+          });
+          quotaDecremented = true;
+        }
+      }
+
+      return tx.topicSubmission.update({
+        where: { id: submissionId },
+        data: updateData,
+        include: {
+          thesisProject: {
+            include: { student: { select: { fullName: true, identityNumber: true } } },
+          },
         },
-      },
+      });
     });
 
-    return apiSuccess("Validasi pengajuan topik berhasil disimpan.", {
-      data: {
-        topic_submission_id: updated.id,
-        thesis_project_id: updated.thesisProjectId,
-        student: updated.thesisProject.student,
-        current_project_status: newProjectStatus,
-        final_decision_status: finalDecision,
-        sup1_status: updated.sup1ValidationStatus,
-        sup2_status: updated.sup2ValidationStatus,
-        kaprodi_status: updated.kaprodiApprovalStatus,
-        decided_at: updated.decidedAt?.toISOString() || null,
-      },
-      meta: {
-        kpi_tracked: ["K1", "K3"],
-        project_status: newProjectStatus,
-      },
-    });
+    return apiSuccess(
+      finalDecision === "APPROVED"
+        ? "Pengajuan topik resmi disetujui oleh Dospem 1 & Dospem 2! Status masuk Bimbingan Proposal dan kuota bimbingan kedua dosen berkurang 1."
+        : "Validasi pengajuan topik berhasil disimpan.",
+      {
+        data: {
+          topic_submission_id: updated.id,
+          thesis_project_id: updated.thesisProjectId,
+          student: updated.thesisProject.student,
+          current_project_status: newProjectStatus,
+          final_decision_status: finalDecision,
+          sup1_status: updated.sup1ValidationStatus,
+          sup2_status: updated.sup2ValidationStatus,
+          quota_decremented: quotaDecremented,
+          decided_at: updated.decidedAt?.toISOString() || null,
+        },
+        meta: {
+          kpi_tracked: ["K1", "K3"],
+          project_status: newProjectStatus,
+        },
+      }
+    );
   } catch (error: any) {
     return apiError({
       errorCode: "SERVER_ERROR",

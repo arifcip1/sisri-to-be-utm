@@ -37,6 +37,7 @@ export default function InisiasiTopikPage() {
   const [entryPath, setEntryPath] = useState<"REGULER" | "MBKM_RISET">("REGULER");
   const [selectedFieldId, setSelectedFieldId] = useState("");
   const [proposedTitle, setProposedTitle] = useState("");
+  const [proposedSupervisor1Id, setProposedSupervisor1Id] = useState("");
   const [proposedSupervisor2Id, setProposedSupervisor2Id] = useState("");
   const [consultationDate, setConsultationDate] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -73,11 +74,8 @@ export default function InisiasiTopikPage() {
         setSubmissions(subData.data.submissions || []);
       }
 
-      // 3. Master 4 Bidang Keahlian (KK, TPL, NLP, STJ)
-      const advisorId = eligData.data?.academic_advisor_dospem_1?.id || "";
-      const fieldRes = await fetch(
-        `/api/v1/lecturers/availability${advisorId ? `?exclude_user_id=${advisorId}` : ""}`
-      );
+      // 3. Master 4 Bidang Keahlian (KK, TPL, NLP, STJ) & semua dosen aktif (termasuk Dosen Wali bila bidang & kuota sesuai)
+      const fieldRes = await fetch("/api/v1/lecturers/availability");
       const fieldData = await fieldRes.json();
       if (fieldData.success) {
         setFields(fieldData.data.research_fields || []);
@@ -96,13 +94,11 @@ export default function InisiasiTopikPage() {
     fetchData();
   }, [fetchData]);
 
-  // Fetch lecturers when selectedFieldId changes (mendukung UUID bidang keahlian + mengecualikan Dospem 1)
+  // Fetch lecturers when selectedFieldId changes (mendukung pilihan Calon Dospem 1 & Calon Dospem 2)
   useEffect(() => {
     if (loading) return;
-    const advisorId = eligibility?.academic_advisor_dospem_1?.id || "";
     const params = new URLSearchParams();
     if (selectedFieldId) params.set("research_field_id", selectedFieldId);
-    if (advisorId) params.set("exclude_user_id", advisorId);
 
     const url = `/api/v1/lecturers/availability${params.toString() ? `?${params.toString()}` : ""}`;
     setLoadingLecturers(true);
@@ -116,7 +112,7 @@ export default function InisiasiTopikPage() {
       })
       .catch(() => {})
       .finally(() => setLoadingLecturers(false));
-  }, [selectedFieldId, eligibility?.academic_advisor_dospem_1?.id, loading]);
+  }, [selectedFieldId, loading]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -130,8 +126,21 @@ export default function InisiasiTopikPage() {
       return;
     }
 
+    if (!proposedSupervisor1Id) {
+      setFeedback({ type: "error", message: "Silakan pilih Calon Dosen Pembimbing 1." });
+      return;
+    }
+
     if (!proposedSupervisor2Id) {
       setFeedback({ type: "error", message: "Silakan pilih Calon Dosen Pembimbing 2." });
+      return;
+    }
+
+    if (proposedSupervisor1Id === proposedSupervisor2Id) {
+      setFeedback({
+        type: "error",
+        message: "Calon Dosen Pembimbing 1 dan Calon Dosen Pembimbing 2 tidak boleh sama.",
+      });
       return;
     }
 
@@ -145,6 +154,7 @@ export default function InisiasiTopikPage() {
     formData.append("entry_path", entryPath);
     formData.append("research_field_id", selectedFieldId);
     formData.append("proposed_title", proposedTitle);
+    formData.append("proposed_supervisor_1_id", proposedSupervisor1Id);
     formData.append("proposed_supervisor_2_id", proposedSupervisor2Id);
     if (consultationDate) {
       formData.append("consultation_date_with_advisor", consultationDate);
@@ -165,9 +175,10 @@ export default function InisiasiTopikPage() {
         setFeedback({
           type: "success",
           message:
-            "Pengajuan topik berhasil dikirim dan langsung masuk ke antrean validasi Dosen Pembimbing 1, Dosen Pembimbing 2, & Kaprodi! SLA Timer 3 Hari Kerja telah aktif.",
+            "Pengajuan topik berhasil dikirim dan langsung masuk ke antrean validasi Calon Dosen Pembimbing 1 & Calon Dosen Pembimbing 2! SLA Timer 3 Hari Kerja telah aktif.",
         });
         setProposedTitle("");
+        setProposedSupervisor1Id("");
         setProposedSupervisor2Id("");
         setFile(null);
         await fetchData();
@@ -221,7 +232,7 @@ export default function InisiasiTopikPage() {
             Inisiasi & Riwayat Pengajuan Topik
           </h1>
           <p className="text-xs text-[#52456b] mt-1">
-            Ajukan judul proposal, pilih bidang keahlian serta calon pembimbing 2, dan pantau status persetujuan.
+            Ajukan judul proposal, pilih bidang keahlian serta calon Dosen Pembimbing 1 & 2 sesuai sisa kuota aktif, dan pantau status persetujuan.
           </p>
         </div>
         <button
@@ -311,7 +322,7 @@ export default function InisiasiTopikPage() {
                     <strong className="text-foreground">{currentProject.entry_path}</strong>
                   </div>
                   <div>
-                    <span className="text-[11px] text-muted-foreground block">Dosen Pembimbing 1 (Wali):</span>
+                    <span className="text-[11px] text-muted-foreground block">Dosen Pembimbing 1:</span>
                     <strong className="text-foreground">{currentProject.supervisor_1?.fullName || "-"}</strong>
                   </div>
                   <div>
@@ -424,32 +435,27 @@ export default function InisiasiTopikPage() {
                 </div>
               </div>
 
-              {/* 3-Party Approval Status */}
+              {/* 2-Supervisor Approval Status (Tanpa Kaprodi) */}
               <div className="space-y-2.5">
                 <div className="text-xs font-bold text-foreground">
-                  Status Persetujuan 3 Pihak (Syarat Masuk Bimbingan Proposal):
+                  Status Persetujuan 2 Dosen Pembimbing (Syarat Masuk Bimbingan Proposal):
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div className={`p-3 rounded-xl border ${statusBadgeStyle(latestSubmission.validation_status.sup1_status)}`}>
-                    <div className="text-[10px] font-bold uppercase">1. Dospem 1 (Wali)</div>
+                    <div className="text-[10px] font-bold uppercase">1. Calon Dosen Pembimbing 1</div>
                     <div className="font-semibold mt-1 truncate">{latestSubmission.supervisor_1?.fullName}</div>
                     <div className="font-extrabold mt-1">{latestSubmission.validation_status.sup1_status}</div>
                   </div>
                   <div className={`p-3 rounded-xl border ${statusBadgeStyle(latestSubmission.validation_status.sup2_status)}`}>
-                    <div className="text-[10px] font-bold uppercase">2. Calon Dospem 2</div>
+                    <div className="text-[10px] font-bold uppercase">2. Calon Dosen Pembimbing 2</div>
                     <div className="font-semibold mt-1 truncate">{latestSubmission.supervisor_2?.fullName}</div>
                     <div className="font-extrabold mt-1">{latestSubmission.validation_status.sup2_status}</div>
-                  </div>
-                  <div className={`p-3 rounded-xl border ${statusBadgeStyle(latestSubmission.validation_status.kaprodi_status)}`}>
-                    <div className="text-[10px] font-bold uppercase">3. Koor. Prodi</div>
-                    <div className="font-semibold mt-1 truncate">Dr. Rika Yunitarini</div>
-                    <div className="font-extrabold mt-1">{latestSubmission.validation_status.kaprodi_status}</div>
                   </div>
                 </div>
               </div>
 
               <div className="text-xs text-muted-foreground bg-muted/50 p-3.5 rounded-xl border border-border">
-                Pengajuan Anda telah otomatis diteruskan ke dashboard <strong>{latestSubmission.supervisor_1?.fullName}</strong> (Dospem 1), <strong>{latestSubmission.supervisor_2?.fullName}</strong> (Dospem 2), dan <strong>Kaprodi</strong>. Setelah ketiganya menyetujui (ACC), status skripsi otomatis beralih ke <strong>GUIDANCE PROPOSAL</strong>.
+                Pengajuan Anda telah otomatis diteruskan ke dashboard <strong>{latestSubmission.supervisor_1?.fullName}</strong> (Dosen Pembimbing 1) dan <strong>{latestSubmission.supervisor_2?.fullName}</strong> (Dosen Pembimbing 2). Begitu keduanya menyetujui (ACC), status skripsi otomatis beralih ke <strong>Bimbingan Proposal</strong> dan kuota bimbingan masing-masing dosen berkurang 1.
               </div>
             </div>
           )}
@@ -503,7 +509,7 @@ export default function InisiasiTopikPage() {
                     >
                       <span className="font-bold">Jalur 1: Reguler</span>
                       <span className="text-[10px] font-normal text-muted-foreground mt-1">
-                        Konsultasi Dosen Wali + Draf Proposal Mandiri (&ge; 120 SKS)
+                        Draf Proposal Mandiri &amp; Pilih 2 Pembimbing Sesuai Bidang Minat (&ge; 120 SKS)
                       </span>
                     </button>
 
@@ -525,30 +531,11 @@ export default function InisiasiTopikPage() {
                   </div>
                 </div>
 
-                {/* Dosen Wali (Otomatis Ditugaskan Jadi Dospem 1) */}
-                <div className="p-3.5 bg-[#5110f4]/5 border border-[#5110f4]/25 rounded-xl">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-[#5110f4] uppercase">
-                      Dosen Pembimbing 1 (Ditugaskan Otomatis)
-                    </span>
-                    <span className="text-[10px] bg-[#5110f4] text-white px-2 py-0.5 rounded font-semibold">
-                      Auto SIAKAD
-                    </span>
-                  </div>
-                  <div className="text-xs font-bold text-foreground mt-1 flex items-center gap-1.5">
-                    <UserCheck className="w-4 h-4 text-[#5110f4]" />
-                    {advisor?.fullName || "Sedang memuat data wali..."}
-                  </div>
-                  <div className="text-[10px] text-muted-foreground font-mono">
-                    NIP: {advisor?.identityNumber} • Dosen Wali Akademik
-                  </div>
-                </div>
-
-                {/* Tanggal Konsultasi Awal (Khusus Reguler) */}
+                {/* Tanggal Diskusi Awal (Khusus Reguler) */}
                 {entryPath === "REGULER" && (
                   <div>
                     <label className="block text-xs font-semibold text-foreground mb-1.5">
-                      Tanggal Diskusi Awal Bersama Dosen Wali
+                      Tanggal Diskusi Awal Topik Skripsi (Opsional)
                     </label>
                     <input
                       type="date"
@@ -568,6 +555,7 @@ export default function InisiasiTopikPage() {
                     value={selectedFieldId}
                     onChange={(e) => {
                       setSelectedFieldId(e.target.value);
+                      setProposedSupervisor1Id("");
                       setProposedSupervisor2Id("");
                     }}
                     disabled={!isEligible}
@@ -583,14 +571,60 @@ export default function InisiasiTopikPage() {
                   </select>
                 </div>
 
-                {/* Pilihan Calon Dosen Pembimbing 2 (Solusi P1: Deteksi Kuota Real-Time) */}
+                {/* Pilihan Calon Dosen Pembimbing 1 (Berdasarkan Bidang Minat & Sisa Kuota Aktif) */}
+                <div>
+                  <label className="block text-xs font-semibold text-foreground mb-1.5 flex items-center justify-between">
+                    <span>Pilih Calon Dosen Pembimbing 1</span>
+                    <span className="text-[10px] text-muted-foreground font-normal">
+                      {loadingLecturers
+                        ? "Memuat daftar dosen..."
+                        : `${lecturers.filter((l) => !l.is_quota_full).length} dosen kuota tersedia`}
+                    </span>
+                  </label>
+                  <select
+                    value={proposedSupervisor1Id}
+                    onChange={(e) => setProposedSupervisor1Id(e.target.value)}
+                    disabled={!isEligible || loadingLecturers || lecturers.length === 0}
+                    className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-border bg-white text-foreground focus:outline-none focus:ring-2 focus:ring-[#5110f4]/25 focus:border-[#5110f4] disabled:bg-muted/60"
+                    required
+                  >
+                    <option value="">
+                      {loadingLecturers
+                        ? "Sedang memuat calon dosen..."
+                        : selectedFieldId
+                        ? "-- Pilih Calon Dosen Pembimbing 1 pada Bidang Ini --"
+                        : "-- Pilih Bidang Keahlian atau Langsung Pilih Dosen --"}
+                    </option>
+                    {lecturers.map((lec) => {
+                      const isPickedAsSup2 = lec.id === proposedSupervisor2Id;
+                      const isAdvisor = advisor?.id === lec.id;
+                      return (
+                        <option
+                          key={lec.id}
+                          value={lec.id}
+                          disabled={lec.is_quota_full || isPickedAsSup2}
+                        >
+                          {lec.full_name}
+                          {isAdvisor ? " [Dosen Wali]" : ""} ({lec.research_field?.code || "Umum"}) —{" "}
+                          {lec.is_quota_full
+                            ? "✕ KUOTA HABIS (0 Sisa)"
+                            : isPickedAsSup2
+                            ? "Sudah dipilih sebagai Dospem 2"
+                            : `✓ Kuota Tersedia (${lec.supervision_quota} Sisa)`}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                {/* Pilihan Calon Dosen Pembimbing 2 (Berdasarkan Bidang Minat & Sisa Kuota Aktif) */}
                 <div>
                   <label className="block text-xs font-semibold text-foreground mb-1.5 flex items-center justify-between">
                     <span>Pilih Calon Dosen Pembimbing 2</span>
                     <span className="text-[10px] text-muted-foreground font-normal">
                       {loadingLecturers
                         ? "Memuat daftar dosen..."
-                        : `${lecturers.filter((l) => !l.is_quota_full).length} dosen kuota tersedia`}
+                        : `${lecturers.filter((l) => !l.is_quota_full && l.id !== proposedSupervisor1Id).length} dosen dapat dipilih`}
                     </span>
                   </label>
                   <select
@@ -607,23 +641,30 @@ export default function InisiasiTopikPage() {
                         ? "-- Pilih Calon Dosen Pembimbing 2 pada Bidang Ini --"
                         : "-- Pilih Bidang Keahlian atau Langsung Pilih Dosen --"}
                     </option>
-                    {lecturers.map((lec) => (
-                      <option
-                        key={lec.id}
-                        value={lec.id}
-                        disabled={lec.is_quota_full}
-                      >
-                        {lec.full_name} ({lec.research_field?.code || "Umum"}) —{" "}
-                        {lec.is_quota_full
-                          ? "❌ KUOTA HABIS (0 Sisa)"
-                          : `✓ Kuota Tersedia (${lec.supervision_quota} Sisa)`}
-                      </option>
-                    ))}
+                    {lecturers.map((lec) => {
+                      const isPickedAsSup1 = lec.id === proposedSupervisor1Id;
+                      const isAdvisor = advisor?.id === lec.id;
+                      return (
+                        <option
+                          key={lec.id}
+                          value={lec.id}
+                          disabled={lec.is_quota_full || isPickedAsSup1}
+                        >
+                          {lec.full_name}
+                          {isAdvisor ? " [Dosen Wali]" : ""} ({lec.research_field?.code || "Umum"}) —{" "}
+                          {lec.is_quota_full
+                            ? "✕ KUOTA HABIS (0 Sisa)"
+                            : isPickedAsSup1
+                            ? "Sudah dipilih sebagai Dospem 1"
+                            : `✓ Kuota Tersedia (${lec.supervision_quota} Sisa)`}
+                        </option>
+                      );
+                    })}
                   </select>
 
                   {lecturers.some((l) => l.is_quota_full) && (
                     <p className="text-[11px] text-amber-900 bg-accent/35 p-2.5 rounded-xl mt-2 border border-amber-300">
-                      💡 <strong>Solusi P1:</strong> Dosen dengan sisa kuota 0 otomatis ditandai tidak dapat dipilih agar tidak membuang waktu tunggu. Silakan pilih dosen alternatif dengan kuota aktif pada bidang yang sama.
+                      <strong>Info Kuota:</strong> Dosen dengan sisa kuota 0 otomatis ditandai tidak dapat dipilih. Anda bebas memilih Calon Dospem 1 &amp; 2 yang berbeda sesuai bidang minat (termasuk Dosen Wali bila bidang &amp; kuota sesuai). Kuota keduanya otomatis berkurang 1 saat topik disetujui.
                     </p>
                   )}
                 </div>
@@ -729,12 +770,6 @@ export default function InisiasiTopikPage() {
                         <span>Dospem 2 ({sub.supervisor_2?.fullName?.split(",")[0]}):</span>
                         <span className={`font-bold px-1.5 py-0.5 rounded border text-[10px] ${statusBadgeStyle(sub.validation_status.sup2_status)}`}>
                           {sub.validation_status.sup2_status}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span>Kaprodi:</span>
-                        <span className={`font-bold px-1.5 py-0.5 rounded border text-[10px] ${statusBadgeStyle(sub.validation_status.kaprodi_status)}`}>
-                          {sub.validation_status.kaprodi_status}
                         </span>
                       </div>
                     </div>

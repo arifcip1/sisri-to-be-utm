@@ -27,15 +27,17 @@ export async function POST(req: NextRequest) {
     const entryPath = formData.get("entry_path") as string;
     const rawResearchField = (formData.get("research_field_id") as string)?.trim();
     const proposedTitle = (formData.get("proposed_title") as string)?.trim();
+    const proposedSupervisor1Id = (formData.get("proposed_supervisor_1_id") as string)?.trim();
     const proposedSupervisor2Id = (formData.get("proposed_supervisor_2_id") as string)?.trim();
     const consultationDateStr = formData.get("consultation_date_with_advisor") as string | null;
     const file = formData.get("draft_proposal_file") as File | null;
 
     // 1. Validasi Input Kelengkapan
-    if (!entryPath || !rawResearchField || !proposedTitle || !proposedSupervisor2Id) {
+    if (!entryPath || !rawResearchField || !proposedTitle || !proposedSupervisor1Id || !proposedSupervisor2Id) {
       return apiError({
         errorCode: "VALIDATION_ERROR",
-        message: "Field entry_path, research_field_id, proposed_title, dan proposed_supervisor_2_id wajib diisi.",
+        message:
+          "Field entry_path, research_field_id, proposed_title, proposed_supervisor_1_id, dan proposed_supervisor_2_id wajib diisi.",
         status: 400,
       });
     }
@@ -122,19 +124,33 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 4. Cek Kuota Calon Dosen Pembimbing 2 (Solusi P1)
-    if (proposedSupervisor2Id === siakadRecord.academicAdvisorId) {
+    // 4. Validasi Calon Dosen Pembimbing 1 & 2 (Bebas pilih sesuai bidang minat & kuota aktif, tidak boleh sama)
+    if (proposedSupervisor1Id === proposedSupervisor2Id) {
       return apiError({
         errorCode: "DUPLICATE_SUPERVISOR",
-        message: "Calon Dosen Pembimbing 2 tidak boleh sama dengan Dosen Pembimbing 1 (Dosen Wali Anda).",
+        message: "Calon Dosen Pembimbing 1 dan Calon Dosen Pembimbing 2 tidak boleh merupakan dosen yang sama.",
         status: 422,
       });
     }
 
-    const sup2 = await prisma.user.findUnique({
-      where: { id: proposedSupervisor2Id },
-      select: { id: true, fullName: true, supervisionQuota: true, role: true },
-    });
+    const [sup1, sup2] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: proposedSupervisor1Id },
+        select: { id: true, fullName: true, supervisionQuota: true, role: true },
+      }),
+      prisma.user.findUnique({
+        where: { id: proposedSupervisor2Id },
+        select: { id: true, fullName: true, supervisionQuota: true, role: true },
+      }),
+    ]);
+
+    if (!sup1 || sup1.role !== "DOSEN") {
+      return apiError({
+        errorCode: "LECTURER_NOT_FOUND",
+        message: "Calon Dosen Pembimbing 1 tidak valid.",
+        status: 404,
+      });
+    }
 
     if (!sup2 || sup2.role !== "DOSEN") {
       return apiError({
@@ -144,11 +160,26 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (sup1.supervisionQuota <= 0) {
+      return apiError({
+        errorCode: "SUPERVISOR_QUOTA_FULL",
+        message: `Kuota bimbingan aktif untuk Calon Dospem 1 (${sup1.fullName}) telah penuh (sisa kuota: 0). Silakan pilih dosen pembimbing lain.`,
+        details: {
+          supervisor_slot: 1,
+          supervisor_id: sup1.id,
+          supervisor_name: sup1.fullName,
+          supervision_quota: sup1.supervisionQuota,
+        },
+        status: 422,
+      });
+    }
+
     if (sup2.supervisionQuota <= 0) {
       return apiError({
         errorCode: "SUPERVISOR_QUOTA_FULL",
-        message: `Kuota bimbingan aktif untuk ${sup2.fullName} telah penuh (sisa kuota: 0). Silakan pilih dosen pembimbing lain.`,
+        message: `Kuota bimbingan aktif untuk Calon Dospem 2 (${sup2.fullName}) telah penuh (sisa kuota: 0). Silakan pilih dosen pembimbing lain.`,
         details: {
+          supervisor_slot: 2,
           supervisor_id: sup2.id,
           supervisor_name: sup2.fullName,
           supervision_quota: sup2.supervisionQuota,
@@ -214,7 +245,7 @@ export async function POST(req: NextRequest) {
           entryPath,
           researchFieldId,
           currentTitle: proposedTitle,
-          supervisor1Id: siakadRecord.academicAdvisorId, // Dosen Wali otomatis jadi Pembimbing 1
+          supervisor1Id: proposedSupervisor1Id,
           supervisor2Id: proposedSupervisor2Id,
           projectStatus: "TOPIC_SUBMISSION",
           firstTopicSubmittedAt: now, // K10 WRITE-ONCE TITIK AWAL
@@ -222,13 +253,14 @@ export async function POST(req: NextRequest) {
         include: { topicSubmissions: true },
       });
     } else {
-      // Perbarui judul & dosen tanpa mereset firstTopicSubmittedAt! (K10 Write-Once)
+      // Perbarui judul & kedua calon dosen pembimbing tanpa mereset firstTopicSubmittedAt! (K10 Write-Once)
       project = await prisma.thesisProject.update({
         where: { id: project.id },
         data: {
           entryPath,
           researchFieldId,
           currentTitle: proposedTitle,
+          supervisor1Id: proposedSupervisor1Id,
           supervisor2Id: proposedSupervisor2Id,
           projectStatus: "TOPIC_SUBMISSION",
         },
@@ -242,21 +274,24 @@ export async function POST(req: NextRequest) {
     });
     const cycleNumber = previousSubmissionsCount + 1;
 
-    // 7. Simpan baris topic_submissions
+    // 7. Simpan baris topic_submissions (Persetujuan topik hanya oleh Dospem 1 & Dospem 2)
     const submission = await prisma.topicSubmission.create({
       data: {
         thesisProjectId: project.id,
         submissionCycleNumber: cycleNumber,
         proposedTitle,
+        proposedSupervisor1Id,
         proposedSupervisor2Id,
         draftProposalFileUrl: fileUrl,
         isAutoFormatValid: true,
         consultationDateWithAdvisor: consultationDateStr ? new Date(consultationDateStr) : null,
+        kaprodiApprovalStatus: "NOT_REQUIRED",
         submittedAt: now, // K1 Titik Awal
         slaDeadlineAt: slaDeadline, // Boundary Timer 3 Hari Kerja
         finalDecisionStatus: "PENDING",
       },
       include: {
+        proposedSupervisor1: { select: { id: true, fullName: true } },
         proposedSupervisor2: { select: { id: true, fullName: true } },
       },
     });
@@ -267,10 +302,7 @@ export async function POST(req: NextRequest) {
         topic_submission_id: submission.id,
         submission_cycle_number: cycleNumber,
         is_auto_format_valid: true,
-        supervisor_1_auto_assigned: {
-          id: siakadRecord.academicAdvisor.id,
-          full_name: siakadRecord.academicAdvisor.fullName,
-        },
+        supervisor_1: submission.proposedSupervisor1,
         supervisor_2: submission.proposedSupervisor2,
         project_status: "TOPIC_SUBMISSION",
         timestamps: {

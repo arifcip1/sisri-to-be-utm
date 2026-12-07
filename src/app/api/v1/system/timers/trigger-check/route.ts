@@ -49,8 +49,8 @@ export async function POST(req: NextRequest) {
     });
 
     for (const sub of overdueTopics) {
-      // Tentukan target reminder (Dospem 1, Dospem 2, atau Kaprodi)
-      let targetUserId = sub.thesisProject.supervisor1Id;
+      // Tentukan target reminder (Dospem 1 atau Dospem 2 yang masih PENDING)
+      let targetUserId = sub.proposedSupervisor1Id || sub.thesisProject.supervisor1Id;
       if (sub.sup1ValidationStatus === "APPROVED" && sub.sup2ValidationStatus === "PENDING") {
         targetUserId = sub.proposedSupervisor2Id;
       }

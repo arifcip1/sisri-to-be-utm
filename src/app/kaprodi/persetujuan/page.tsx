@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import SlaTimerBadge from "@/components/SlaTimerBadge";
 import {
   CheckCircle,
   XCircle,
@@ -9,15 +8,14 @@ import {
   AlertCircle,
   User,
   GitMerge,
-  FileText,
+  Lock,
 } from "lucide-react";
 
 export default function KaprodiPersetujuanPage() {
   const [events, setEvents] = useState<any[]>([]);
-  const [submissions, setSubmissions] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"TOPIK" | "SEMPRO" | "SIDANG">("TOPIK");
+  const [activeTab, setActiveTab] = useState<"SEMPRO" | "SIDANG">("SEMPRO");
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   // Result Modal State
@@ -35,17 +33,7 @@ export default function KaprodiPersetujuanPage() {
 
     try {
       const headers = { Authorization: `Bearer ${token}` };
-
-      const [resTopics, resEvents] = await Promise.all([
-        fetch("/api/v1/topics/submissions", { headers }),
-        fetch("/api/v1/events", { headers }),
-      ]);
-
-      const dataTopics = await resTopics.json();
-      if (dataTopics.success) {
-        setSubmissions(dataTopics.data.submissions || []);
-      }
-
+      const resEvents = await fetch("/api/v1/events", { headers });
       const dataEvents = await resEvents.json();
       if (dataEvents.success) {
         setEvents(dataEvents.data.events || []);
@@ -60,44 +48,6 @@ export default function KaprodiPersetujuanPage() {
   useEffect(() => {
     fetchAll();
   }, []);
-
-  const handleValidateTopic = async (submissionId: string, status: "APPROVED" | "REJECTED") => {
-    setActionLoading(submissionId);
-    setFeedback(null);
-    const token = localStorage.getItem("sisri_token");
-
-    try {
-      const res = await fetch(`/api/v1/topics/${submissionId}/validate`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          status,
-          notes: status === "REJECTED" ? "Pengajuan topik ditolak oleh Koordinator Program Studi." : undefined,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setFeedback({ type: "error", message: data.message || "Gagal memproses persetujuan topik." });
-      } else {
-        setFeedback({
-          type: "success",
-          message:
-            data.data?.current_project_status === "GUIDANCE_PROPOSAL"
-              ? "Persetujuan Kaprodi tersimpan! Seluruh validator telah ACC — proyek otomatis masuk tahap GUIDANCE PROPOSAL."
-              : "Keputusan Kaprodi terhadap pengajuan topik berhasil disimpan.",
-        });
-        fetchAll();
-      }
-    } catch {
-      setFeedback({ type: "error", message: "Terjadi kesalahan jaringan." });
-    } finally {
-      setActionLoading(null);
-    }
-  };
 
   const handleApprove = async (eventId: string, type: "SEMPRO" | "SIDANG", status: "APPROVED" | "REJECTED") => {
     setActionLoading(eventId);
@@ -127,7 +77,7 @@ export default function KaprodiPersetujuanPage() {
           type: "success",
           message:
             data.message ||
-            "Persetujuan tersimpan. Jadwal & dewan penguji otomatis dialokasikan jika parallel join selesai.",
+            "Persetujuan bertahap tersimpan. Jadwal & dewan penguji otomatis dialokasikan.",
         });
         fetchAll();
       }
@@ -180,19 +130,32 @@ export default function KaprodiPersetujuanPage() {
     }
   };
 
-  const pendingTopicCount = submissions.filter(
-    (s) => s.validation_status.final_decision_status === "PENDING" && s.validation_status.kaprodi_status === "PENDING"
+  const semproEvents = events.filter((e) => e.eventType === "SEMPRO");
+  const sidangEvents = events.filter((e) => e.eventType === "SIDANG");
+  const filteredEvents = activeTab === "SEMPRO" ? semproEvents : sidangEvents;
+
+  const readySemproCount = semproEvents.filter(
+    (e) =>
+      e.kaprodiApprovalStatus === "PENDING" &&
+      e.sup1ApprovalStatus === "APPROVED" &&
+      e.sup2ApprovalStatus === "APPROVED"
   ).length;
-  const filteredEvents = events.filter((e) => e.eventType === activeTab);
+
+  const readySidangCount = sidangEvents.filter(
+    (e) =>
+      e.kaprodiApprovalStatus === "PENDING" &&
+      e.sup1ApprovalStatus === "APPROVED" &&
+      e.sup2ApprovalStatus === "APPROVED"
+  ).length;
 
   return (
     <div className="space-y-6">
       <div className="border-b border-[#e4dcf5] pb-4">
         <h1 className="text-xl sm:text-2xl font-extrabold text-[#0a0118] tracking-tight">
-          Persetujuan Topik, Sempro & Sidang
+          Persetujuan Bertahap Sempro &amp; Sidang Skripsi
         </h1>
         <p className="text-xs text-[#52456b] mt-1">
-          Kelola persetujuan akhir pengajuan topik mahasiswa serta jadwal Seminar Proposal dan Sidang Skripsi.
+          Validasi pendaftaran Seminar Proposal (UC-P1) dan Sidang Skripsi (UC-P2) setelah disetujui oleh Dosen Pembimbing 1 &amp; 2 untuk memicu alokasi jadwal otomatis.
         </p>
       </div>
 
@@ -214,25 +177,8 @@ export default function KaprodiPersetujuanPage() {
         </div>
       )}
 
-      {/* Tabs */}
+      {/* Tabs: Hanya Sempro (UC-P1) & Sidang (UC-P2) */}
       <div className="flex border-b border-border overflow-x-auto gap-2">
-        <button
-          onClick={() => setActiveTab("TOPIK")}
-          className={`py-3 px-5 text-xs font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap ${
-            activeTab === "TOPIK"
-              ? "border-[#5110f4] text-[#5110f4]"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <FileText className="w-4 h-4" />
-          <span>1. Persetujuan Topik (P1)</span>
-          {pendingTopicCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-[#5110f4] text-white font-bold">
-              {pendingTopicCount}
-            </span>
-          )}
-        </button>
-
         <button
           onClick={() => setActiveTab("SEMPRO")}
           className={`py-3 px-5 text-xs font-bold border-b-2 transition flex items-center gap-2 whitespace-nowrap ${
@@ -242,7 +188,12 @@ export default function KaprodiPersetujuanPage() {
           }`}
         >
           <GitMerge className="w-4 h-4" />
-          <span>2. Seminar Proposal ({events.filter((e) => e.eventType === "SEMPRO").length})</span>
+          <span>1. Seminar Proposal ({semproEvents.length})</span>
+          {readySemproCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-[#5110f4] text-white font-bold">
+              {readySemproCount} Siap ACC
+            </span>
+          )}
         </button>
 
         <button
@@ -254,239 +205,184 @@ export default function KaprodiPersetujuanPage() {
           }`}
         >
           <Layers className="w-4 h-4" />
-          <span>3. Sidang Skripsi ({events.filter((e) => e.eventType === "SIDANG").length})</span>
+          <span>2. Sidang Skripsi ({sidangEvents.length})</span>
+          {readySidangCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-[#5110f4] text-white font-bold">
+              {readySidangCount} Siap ACC
+            </span>
+          )}
         </button>
       </div>
 
-      {/* TAB 1: Persetujuan Topik Skripsi (P1) */}
-      {activeTab === "TOPIK" && (
-        loading ? (
-          <div className="p-12 text-center text-xs text-muted-foreground">Memuat daftar pengajuan topik...</div>
-        ) : submissions.length === 0 ? (
-          <div className="bg-white p-12 rounded-2xl border border-border text-center text-xs text-muted-foreground">
-            Belum ada pengajuan topik skripsi yang masuk.
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {submissions.map((sub) => {
-              const isKaprodiPending =
-                sub.validation_status.final_decision_status === "PENDING" &&
-                sub.validation_status.kaprodi_status === "PENDING";
+      {/* List Events (Sempro / Sidang) dengan Guard Persetujuan Bertahap */}
+      {loading ? (
+        <div className="p-12 text-center text-xs text-muted-foreground">Memuat daftar permohonan...</div>
+      ) : filteredEvents.length === 0 ? (
+        <div className="bg-white p-12 rounded-2xl border border-border text-center text-xs text-muted-foreground">
+          Tidak ada permohonan {activeTab === "SEMPRO" ? "Seminar Proposal" : "Sidang Skripsi"} yang memerlukan tindakan.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {filteredEvents.map((evt) => {
+            const isKaprodiPending = evt.kaprodiApprovalStatus === "PENDING";
+            const isSupervisorsApproved =
+              evt.sup1ApprovalStatus === "APPROVED" && evt.sup2ApprovalStatus === "APPROVED";
+            const isScheduled = !!evt.scheduledStartAt;
+            const isResultPending = evt.eventResult === "PENDING";
 
-              return (
-                <div
-                  key={sub.id}
-                  className="bg-white rounded-2xl border border-border p-6 shadow-xs hover:border-[#5110f4]/40 transition flex flex-col md:flex-row md:items-center justify-between gap-4"
-                >
-                  <div className="space-y-2 flex-1">
+            return (
+              <div
+                key={evt.id}
+                className="bg-white rounded-2xl border border-border p-6 shadow-xs hover:border-[#5110f4]/40 transition space-y-4"
+              >
+                <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                  <div className="space-y-1.5 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold text-xs text-foreground flex items-center gap-1.5">
                         <User className="w-3.5 h-3.5 text-[#5110f4]" />
-                        {sub.student?.fullName} ({sub.student?.identityNumber})
+                        {evt.thesisProject?.student?.fullName} ({evt.thesisProject?.student?.identityNumber})
                       </span>
                       <span className="text-[10px] bg-[#5110f4]/10 text-[#5110f4] font-bold px-2 py-0.5 rounded border border-[#5110f4]/20">
-                        Siklus #{sub.submission_cycle_number}
+                        {evt.eventType} • Percobaan #{evt.attemptNumber}
                       </span>
-                      <span className="text-[10px] bg-secondary/25 text-foreground font-semibold px-2 py-0.5 rounded">
-                        {sub.research_field?.name}
+                      <span className="text-[10px] bg-muted text-muted-foreground font-medium px-2 py-0.5 rounded">
+                        Terdaftar: {new Date(evt.registeredAt).toLocaleDateString("id-ID")}
                       </span>
-                      <SlaTimerBadge
-                        submittedAt={sub.timestamps.submitted_at}
-                        slaDeadlineAt={sub.timestamps.sla_deadline_at}
-                        status={sub.validation_status.final_decision_status}
-                      />
                     </div>
 
-                    <h3 className="text-sm sm:text-base font-bold text-foreground leading-snug">
-                      {sub.proposed_title}
+                    <h3 className="text-base font-bold text-foreground leading-snug">
+                      {evt.thesisProject?.currentTitle}
                     </h3>
 
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
                       <div>
-                        Dospem 1: <strong className="text-foreground">{sub.supervisor_1?.fullName}</strong> ({sub.validation_status.sup1_status})
+                        Dospem 1:{" "}
+                        <strong className="text-foreground">
+                          {evt.thesisProject?.supervisor1?.fullName}
+                        </strong>{" "}
+                        <span
+                          className={`font-bold ${
+                            evt.sup1ApprovalStatus === "APPROVED"
+                              ? "text-emerald-700"
+                              : "text-amber-700"
+                          }`}
+                        >
+                          ({evt.sup1ApprovalStatus})
+                        </span>
                       </div>
                       <div>
-                        Dospem 2: <strong className="text-foreground">{sub.supervisor_2?.fullName}</strong> ({sub.validation_status.sup2_status})
+                        Dospem 2:{" "}
+                        <strong className="text-foreground">
+                          {evt.thesisProject?.supervisor2?.fullName}
+                        </strong>{" "}
+                        <span
+                          className={`font-bold ${
+                            evt.sup2ApprovalStatus === "APPROVED"
+                              ? "text-emerald-700"
+                              : "text-amber-700"
+                          }`}
+                        >
+                          ({evt.sup2ApprovalStatus})
+                        </span>
                       </div>
                       <div>
-                        Status Kaprodi: <strong className="text-[#5110f4]">{sub.validation_status.kaprodi_status}</strong>
+                        Status Kaprodi:{" "}
+                        <strong className="text-[#5110f4]">{evt.kaprodiApprovalStatus}</strong>
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  {/* Action buttons (Sequential Guard: Terkunci jika Dospem 1 & 2 belum keduanya APPROVED) */}
+                  <div className="flex flex-col items-end gap-2 shrink-0">
                     {isKaprodiPending ? (
                       <>
-                        <button
-                          onClick={() => handleValidateTopic(sub.id, "APPROVED")}
-                          disabled={actionLoading === sub.id}
-                          className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition disabled:opacity-50 flex items-center gap-1.5"
-                        >
-                          <CheckCircle className="w-4 h-4" />
-                          <span>Setujui Topik (ACC)</span>
-                        </button>
-                        <button
-                          onClick={() => handleValidateTopic(sub.id, "REJECTED")}
-                          disabled={actionLoading === sub.id}
-                          className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-xs transition disabled:opacity-50 flex items-center gap-1.5"
-                        >
-                          <XCircle className="w-4 h-4" />
-                          <span>Tolak</span>
-                        </button>
-                      </>
-                    ) : (
-                      <span
-                        className={`text-xs font-bold px-3 py-1.5 rounded-full border ${
-                          sub.validation_status.final_decision_status === "APPROVED"
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : sub.validation_status.kaprodi_status === "APPROVED"
-                            ? "bg-[#5110f4]/10 text-[#5110f4] border-[#5110f4]/20"
-                            : "bg-red-50 text-red-700 border-red-200"
-                        }`}
-                      >
-                        {sub.validation_status.final_decision_status === "APPROVED"
-                          ? "✓ Topik Disetujui Penuh"
-                          : sub.validation_status.kaprodi_status === "APPROVED"
-                          ? "✓ ACC Kaprodi (Menunggu Dospem)"
-                          : `Status: ${sub.validation_status.final_decision_status}`}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )
-      )}
-
-      {/* TAB 2 & 3: List Events (Sempro / Sidang) */}
-      {activeTab !== "TOPIK" && (
-        loading ? (
-          <div className="p-12 text-center text-xs text-muted-foreground">Memuat daftar permohonan...</div>
-        ) : filteredEvents.length === 0 ? (
-          <div className="bg-white p-12 rounded-2xl border border-border text-center text-xs text-muted-foreground">
-            Tidak ada permohonan {activeTab === "SEMPRO" ? "Seminar Proposal" : "Sidang Skripsi"} yang memerlukan tindakan.
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {filteredEvents.map((evt) => {
-              const isKaprodiPending = evt.kaprodiApprovalStatus === "PENDING";
-              const isScheduled = !!evt.scheduledStartAt;
-              const isResultPending = evt.eventResult === "PENDING";
-
-              return (
-                <div
-                  key={evt.id}
-                  className="bg-white rounded-2xl border border-border p-6 shadow-xs hover:border-[#5110f4]/40 transition space-y-4"
-                >
-                  <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-                    <div className="space-y-1.5 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-xs text-foreground flex items-center gap-1.5">
-                          <User className="w-3.5 h-3.5 text-[#5110f4]" />
-                          {evt.thesisProject?.student?.fullName} ({evt.thesisProject?.student?.identityNumber})
-                        </span>
-                        <span className="text-[10px] bg-[#5110f4]/10 text-[#5110f4] font-bold px-2 py-0.5 rounded border border-[#5110f4]/20">
-                          {evt.eventType} • Percobaan #{evt.attemptNumber}
-                        </span>
-                        <span className="text-[10px] bg-muted text-muted-foreground font-medium px-2 py-0.5 rounded">
-                          Terdaftar: {new Date(evt.registeredAt).toLocaleDateString("id-ID")}
-                        </span>
-                      </div>
-
-                      <h3 className="text-base font-bold text-foreground leading-snug">
-                        {evt.thesisProject?.currentTitle}
-                      </h3>
-
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
-                        <div>
-                          Dospem 1: <strong className="text-foreground">{evt.thesisProject?.supervisor1?.fullName}</strong> (
-                          {evt.sup1ApprovalStatus})
-                        </div>
-                        <div>
-                          Dospem 2: <strong className="text-foreground">{evt.thesisProject?.supervisor2?.fullName}</strong> (
-                          {evt.sup2ApprovalStatus})
-                        </div>
-                        <div>
-                          Status Kaprodi: <strong className="text-[#5110f4]">{evt.kaprodiApprovalStatus}</strong>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Action buttons */}
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {isKaprodiPending ? (
-                        <>
+                        {!isSupervisorsApproved && (
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                            <Lock className="w-3.5 h-3.5 text-amber-600" />
+                            Menunggu persetujuan Dospem 1 &amp; 2
+                          </span>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             onClick={() => handleApprove(evt.id, evt.eventType, "APPROVED")}
-                            disabled={actionLoading === evt.id}
-                            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition disabled:opacity-50 flex items-center gap-1.5"
+                            disabled={actionLoading === evt.id || !isSupervisorsApproved}
+                            title={
+                              !isSupervisorsApproved
+                                ? "Terkunci: Menunggu persetujuan Dospem 1 & 2 terlebih dahulu"
+                                : "Setujui dan alokasikan jadwal otomatis"
+                            }
+                            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition disabled:opacity-45 disabled:cursor-not-allowed flex items-center gap-1.5"
                           >
                             <CheckCircle className="w-4 h-4" />
                             <span>Setujui (ACC Kaprodi)</span>
                           </button>
                           <button
                             onClick={() => handleApprove(evt.id, evt.eventType, "REJECTED")}
-                            disabled={actionLoading === evt.id}
-                            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-xs transition disabled:opacity-50 flex items-center gap-1.5"
+                            disabled={actionLoading === evt.id || !isSupervisorsApproved}
+                            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold shadow-xs transition disabled:opacity-45 disabled:cursor-not-allowed flex items-center gap-1.5"
                           >
                             <XCircle className="w-4 h-4" />
                             <span>Tolak</span>
                           </button>
-                        </>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                            Disetujui Kaprodi
-                          </span>
-
-                          {isScheduled && isResultPending && (
-                            <button
-                              onClick={() => {
-                                setResultModal(evt);
-                                setSelectedResult("LULUS_TANPA_REVISI");
-                              }}
-                              className="px-3.5 py-1.5 bg-[#5110f4] hover:bg-[#4209cf] text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5"
-                            >
-                              <CheckCircle className="w-3.5 h-3.5" />
-                              Tetapkan Hasil
-                            </button>
-                          )}
                         </div>
-                      )}
+                      </>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                          {evt.kaprodiApprovalStatus === "APPROVED"
+                            ? "Disetujui Kaprodi"
+                            : `Status: ${evt.kaprodiApprovalStatus}`}
+                        </span>
+
+                        {isScheduled && isResultPending && (
+                          <button
+                            onClick={() => {
+                              setResultModal(evt);
+                              setSelectedResult("LULUS_TANPA_REVISI");
+                            }}
+                            className="px-3.5 py-1.5 bg-[#5110f4] hover:bg-[#4209cf] text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5"
+                          >
+                            <CheckCircle className="w-3.5 h-3.5" />
+                            Tetapkan Hasil
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Scheduled Box if Auto-Scheduled */}
+                {isScheduled && (
+                  <div className="p-3.5 rounded-xl bg-muted/60 border border-border grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div>
+                      <span className="text-muted-foreground font-medium block">Waktu Ujian</span>
+                      <strong className="text-foreground">
+                        {new Date(evt.scheduledStartAt).toLocaleDateString("id-ID", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground font-medium block">Ruangan</span>
+                      <strong className="text-foreground">{evt.room?.roomName || "Ruang Sidang FT"}</strong>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground font-medium block">Dewan Penguji</span>
+                      <strong className="text-foreground">
+                        {evt.examiners
+                          ?.filter((ex: any) => ex.attendanceStatus !== "ABSENT_REPLACED")
+                          .map((ex: any) => ex.lecturer?.fullName)
+                          .join(", ") || "-"}
+                      </strong>
                     </div>
                   </div>
-
-                  {/* Scheduled Box if Auto-Scheduled */}
-                  {isScheduled && (
-                    <div className="p-3.5 rounded-xl bg-muted/60 border border-border grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                      <div>
-                        <span className="text-muted-foreground font-medium block">Waktu Sidang</span>
-                        <strong className="text-foreground">
-                          {new Date(evt.scheduledStartAt).toLocaleDateString("id-ID", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          })}
-                        </strong>
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground font-medium block">Ruangan</span>
-                        <strong className="text-foreground">{evt.room?.roomName || "Ruang Sidang FT"}</strong>
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground font-medium block">Dewan Penguji</span>
-                        <strong className="text-foreground">
-                          {evt.examiners?.map((ex: any) => ex.lecturer?.fullName).join(", ") || "-"}
-                        </strong>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )
+                )}
+              </div>
+            );
+          })}
+        </div>
       )}
 
       {/* Modal Penetapan Hasil */}

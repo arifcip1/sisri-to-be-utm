@@ -4,7 +4,7 @@ import { apiSuccess, apiError } from "@/lib/api-response";
 
 /**
  * GET /api/v1/lecturers/availability
- * Direktori calon Dosen Pembimbing 2 berdasarkan bidang minat (UUID atau code) & sisa kuota aktif (Solusi P1)
+ * Direktori calon Dosen Pembimbing 1 & Dosen Pembimbing 2 berdasarkan bidang minat (UUID atau code) & sisa kuota aktif (Solusi P1)
  * Sekaligus mengembalikan daftar 4 Bidang Keahlian master (KK, TPL, NLP, STJ).
  */
 export async function GET(req: NextRequest) {

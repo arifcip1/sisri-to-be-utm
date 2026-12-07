@@ -24,11 +24,12 @@ export async function GET(req: NextRequest) {
         },
       };
     } else if (user.role === "DOSEN") {
-      // Dosen melihat pengajuan di mana mereka menjadi Pembimbing 1 atau Calon Pembimbing 2
+      // Dosen melihat pengajuan di mana mereka menjadi Calon Pembimbing 1 atau Calon Pembimbing 2
       whereClause = {
         OR: [
-          { thesisProject: { supervisor1Id: user.userId } },
+          { proposedSupervisor1Id: user.userId },
           { proposedSupervisor2Id: user.userId },
+          { thesisProject: { supervisor1Id: user.userId } },
         ],
       };
     }
@@ -61,6 +62,13 @@ export async function GET(req: NextRequest) {
             },
           },
         },
+        proposedSupervisor1: {
+          select: {
+            id: true,
+            identityNumber: true,
+            fullName: true,
+          },
+        },
         proposedSupervisor2: {
           select: {
             id: true,
@@ -87,7 +95,7 @@ export async function GET(req: NextRequest) {
         research_field: sub.thesisProject.researchField,
         submission_cycle_number: sub.submissionCycleNumber,
         proposed_title: sub.proposedTitle,
-        supervisor_1: sub.thesisProject.supervisor1,
+        supervisor_1: sub.proposedSupervisor1 || sub.thesisProject.supervisor1,
         supervisor_2: sub.proposedSupervisor2,
         draft_proposal_file_url: sub.draftProposalFileUrl,
         is_auto_format_valid: sub.isAutoFormatValid,

@@ -83,11 +83,12 @@ export default function LoginPage() {
       ],
     },
     {
-      category: "Dosen Pembimbing & Penguji (8 Dosen — 4 Bidang Keahlian)",
+      category: "Dosen Pembimbing & Penguji (9 Dosen — 4 Bidang Keahlian)",
       users: [
-        { name: "Dr. Firman Arifin", nim: "197507102000031003", label: "TPL • Dospem 1 / Wali", badge: "bg-[#f1ecf9] text-[#5110f4] border-[#e2d9f8]" },
-        { name: "Gita Indah, M.Kom.", nim: "198308152008121004", label: "TPL • Dospem 2 / Penguji", badge: "bg-[#f1ecf9] text-[#5110f4] border-[#e2d9f8]" },
+        { name: "Dr. Firman Arifin", nim: "197507102000031003", label: "TPL • Dospem / Penguji", badge: "bg-[#f1ecf9] text-[#5110f4] border-[#e2d9f8]" },
+        { name: "Gita Indah, M.Kom.", nim: "198308152008121004", label: "TPL • Dospem / Penguji", badge: "bg-[#f1ecf9] text-[#5110f4] border-[#e2d9f8]" },
         { name: "Dr. Eko Prasetyo", nim: "198202022006021002", label: "KK • Dospem / Penguji", badge: "bg-[#fde4d9] text-[#0a0118] border-[#f9a380]" },
+        { name: "Dr. Wahyudi Setiawan", nim: "198105102006041009", label: "KK • Dospem / Penguji", badge: "bg-[#fde4d9] text-[#0a0118] border-[#f9a380]" },
         { name: "Drs. Bambang Hariyanto", nim: "198001012005011001", label: "KK • Penguji (Kuota Penuh)", badge: "bg-amber-50 text-amber-800 border-amber-200" },
         { name: "Indah Lestari, M.Eng.", nim: "198411252009122006", label: "NLP • Dospem / Penguji", badge: "bg-purple-50 text-purple-800 border-purple-200" },
         { name: "Dr. Arif Muntasa", nim: "197608122002121007", label: "NLP • Dospem / Penguji", badge: "bg-purple-50 text-purple-800 border-purple-200" },

@@ -113,7 +113,7 @@ export default function MahasiswaSemproPage() {
       }
 
       setSuccessMessage(
-        "Pendaftaran Sempro berhasil! Parallel Gateway (+) aktif meminta persetujuan Dospem 1, Dospem 2, dan Kaprodi."
+        "Pendaftaran Sempro berhasil! Alur Persetujuan Bertahap aktif: menunggu persetujuan Dospem 1 & Dospem 2 terlebih dahulu, kemudian Kaprodi."
       );
       setTimeout(() => {
         fetchData();
@@ -240,7 +240,7 @@ export default function MahasiswaSemproPage() {
                     Formulir Pendaftaran Seminar Proposal
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Sistem akan memvalidasi kuota 4 bimbingan dan membagi cabang persetujuan paralel secara otomatis
+                    Sistem akan memvalidasi kuota 4 bimbingan dan memulai alur Persetujuan Bertahap (Dospem 1 &amp; 2 → Kaprodi → Jadwal Otomatis)
                   </p>
                 </div>
               </div>

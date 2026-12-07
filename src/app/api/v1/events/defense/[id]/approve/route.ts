@@ -6,11 +6,11 @@ import { ParallelSchedulerService } from "@/lib/services/ParallelSchedulerServic
 
 /**
  * PATCH /api/v1/events/defense/{id}/approve
- * 19. Persetujuan berjenjang Sidang (P6 | K7)
+ * 19. Persetujuan Bertahap Sidang Skripsi (P6 | K7)
  *
- * Aturan Berjenjang:
- * Dospem 1 & 2 menyetujui terlebih dahulu -> membuka kunci persetujuan Kaprodi.
- * Jika Kaprodi menyetujui dan seluruh cabang selesai -> Eksekusi Parallel Join (+) Auto-Schedule.
+ * Aturan Bertahap (Sequential):
+ * Tahap 1: Validasi Otomatis Sistem -> Tahap 2: Dospem 1 & 2 menyetujui ->
+ * Tahap 3: Membuka kunci persetujuan Kaprodi -> Auto-Schedule Ruangan & Penguji (ACID).
  */
 export async function PATCH(
   req: NextRequest,
@@ -112,38 +112,40 @@ export async function PATCH(
       data: updateData,
     });
 
-    // Pengecekan Parallel Join (+) Sidang
-    const isParallelJoinCompleted =
+    // Pengecekan Persetujuan Bertahap Sidang
+    const isSup1Approved = updatedEvent.sup1ApprovalStatus === "APPROVED";
+    const isSup2Approved = updatedEvent.sup2ApprovalStatus === "APPROVED";
+    const isSequentialApprovalCompleted =
       updatedEvent.verifyKrsAndPrereqStatus &&
-      updatedEvent.sup1ApprovalStatus === "APPROVED" &&
-      updatedEvent.sup2ApprovalStatus === "APPROVED" &&
+      isSup1Approved &&
+      isSup2Approved &&
       updatedEvent.kaprodiApprovalStatus === "APPROVED";
 
     let scheduleResult = null;
-    if (isParallelJoinCompleted && !updatedEvent.scheduledStartAt) {
+    if (isSequentialApprovalCompleted && !updatedEvent.scheduledStartAt) {
       scheduleResult = await ParallelSchedulerService.autoScheduleEvent(eventId, "SIDANG");
     }
 
-    return apiSuccess(
-      `Persetujuan Sidang dari ${roleApproved} berhasil disimpan.${
-        isParallelJoinCompleted
-          ? " Parallel Join (+) lengkap! Jadwal Sidang Skripsi & Dewan Penguji otomatis dialokasikan."
-          : " Menunggu persetujuan cabang paralel lainnya."
-      }`,
-      {
-        data: {
-          academic_event_id: eventId,
-          parallel_join_completed: isParallelJoinCompleted,
-          status_branches: {
-            system_prereq: updatedEvent.verifyKrsAndPrereqStatus,
-            dospem_1: updatedEvent.sup1ApprovalStatus,
-            dospem_2: updatedEvent.sup2ApprovalStatus,
-            kaprodi: updatedEvent.kaprodiApprovalStatus,
-          },
-          schedule_allocated: scheduleResult,
+    const nextStageMsg = isSequentialApprovalCompleted
+      ? " Persetujuan Bertahap selesai! Jadwal Sidang Skripsi & Dewan Penguji otomatis dialokasikan."
+      : isSup1Approved && isSup2Approved
+      ? " Tahap pembimbing selesai — sekarang menunggu persetujuan Kaprodi (Tahap 3)."
+      : " Menunggu persetujuan bertahap dari pembimbing lainnya sebelum diteruskan ke Kaprodi.";
+
+    return apiSuccess(`Persetujuan Sidang dari ${roleApproved} berhasil disimpan.${nextStageMsg}`, {
+      data: {
+        academic_event_id: eventId,
+        sequential_approval_completed: isSequentialApprovalCompleted,
+        parallel_join_completed: isSequentialApprovalCompleted,
+        status_branches: {
+          system_prereq: updatedEvent.verifyKrsAndPrereqStatus,
+          dospem_1: updatedEvent.sup1ApprovalStatus,
+          dospem_2: updatedEvent.sup2ApprovalStatus,
+          kaprodi: updatedEvent.kaprodiApprovalStatus,
         },
-      }
-    );
+        schedule_allocated: scheduleResult,
+      },
+    });
   } catch (error: any) {
     console.error("Error PATCH /api/v1/events/defense/[id]/approve:", error);
     return apiError({
