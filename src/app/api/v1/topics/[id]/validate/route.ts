@@ -145,11 +145,14 @@ export async function PATCH(
       });
     });
 
-    return apiSuccess(
+    const responseMessage =
       finalDecision === "APPROVED"
-        ? "Pengajuan topik resmi disetujui oleh Dospem 1 & Dospem 2! Status masuk Bimbingan Proposal dan kuota bimbingan kedua dosen berkurang 1."
-        : "Validasi pengajuan topik berhasil disimpan.",
-      {
+        ? "Pengajuan topik resmi disetujui oleh Dospem 1 & Dospem 2! Status masuk Bimbingan Proposal dan kuota bimbingan kedua dosen otomatis berkurang 1."
+        : status === "REJECTED"
+        ? "Pengajuan topik telah ditolak. Mahasiswa dapat mengajukan siklus perbaikan berikutnya (kuota tidak berkurang)."
+        : "Persetujuan Anda tersimpan. Menunggu persetujuan dosen pembimbing lainnya — kuota bimbingan akan otomatis berkurang 1 setelah kedua pembimbing menyetujui.";
+
+    return apiSuccess(responseMessage, {
         data: {
           topic_submission_id: updated.id,
           thesis_project_id: updated.thesisProjectId,

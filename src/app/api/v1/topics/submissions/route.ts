@@ -157,11 +157,35 @@ export async function GET(req: NextRequest) {
       orderBy: { updatedAt: "desc" },
     });
 
+    // Jika yang login adalah DOSEN, sertakan ringkasan sisa kuota bimbingan real-time (read-only)
+    let lecturerQuotaSummary: any = null;
+    if (user.role === "DOSEN") {
+      const lecturer = await prisma.user.findUnique({
+        where: { id: user.userId },
+        select: {
+          supervisionQuota: true,
+          researchField: { select: { id: true, code: true, name: true } },
+        },
+      });
+      if (lecturer) {
+        const activeSupervisionsCount = projects.filter(
+          (p) => !["TOPIC_SUBMISSION", "COMPLETED_GRADED", "EXPIRED_CHANGE_TOPIC"].includes(p.projectStatus)
+        ).length;
+        lecturerQuotaSummary = {
+          supervision_quota: lecturer.supervisionQuota,
+          active_supervisions_count: activeSupervisionsCount,
+          research_field: lecturer.researchField,
+          is_quota_full: lecturer.supervisionQuota <= 0,
+        };
+      }
+    }
+
     return apiSuccess("Daftar pengajuan topik berhasil diambil.", {
       data: {
         total: formatted.length,
         submissions: formatted,
         projects,
+        lecturer_quota_summary: lecturerQuotaSummary,
       },
     });
   } catch (error: any) {

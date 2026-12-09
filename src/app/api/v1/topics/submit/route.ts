@@ -5,6 +5,7 @@ import { addWorkingDays } from "@/lib/working-days";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
+import os from "os";
 
 /**
  * POST /api/v1/topics/submit
@@ -188,20 +189,43 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 5. Simpan File PDF ke direktori public/uploads (aman untuk environment serverless read-only seperti Netlify)
+    // 5. Simpan File PDF ke disk lokal + /tmp serverless + simpan base64 di supportingDocsUrl (<= 3MB) agar bisa dibuka di Netlify
     const timestamp = Date.now();
     const cleanFileName = `${user.identityNumber}_PROPOSAL_${timestamp}.pdf`;
     const fileUrl = `/uploads/proposals/${cleanFileName}`;
+    const fileBuffer = Buffer.from(await file.arrayBuffer());
+
+    // 5a. Simpan ke public/uploads (berhasil di lokal; read-only di Netlify diabaikan dengan aman)
     try {
       const uploadDir = path.join(process.cwd(), "public", "uploads", "proposals");
       await mkdir(uploadDir, { recursive: true });
-      const filePath = path.join(uploadDir, cleanFileName);
-      const fileBuffer = Buffer.from(await file.arrayBuffer());
-      await writeFile(filePath, fileBuffer);
+      await writeFile(path.join(uploadDir, cleanFileName), fileBuffer);
     } catch {
-      // Pada environment serverless (Netlify/Vercel), filesystem bersifat read-only.
-      // Validasi format PDF & ukuran sudah lulus di atas; simpan URL metadata berkas dengan aman.
+      // Abaikan pada environment read-only
     }
+
+    // 5b. Simpan ke /tmp/sisri-uploads (writable di serverless Netlify)
+    try {
+      const tmpDir = path.join(os.tmpdir(), "sisri-uploads", "proposals");
+      await mkdir(tmpDir, { recursive: true });
+      await writeFile(path.join(tmpDir, cleanFileName), fileBuffer);
+    } catch {
+      // Abaikan jika gagal
+    }
+
+    // 5c. Persist konten PDF asli ke kolom supportingDocsUrl (JSON) untuk file <= 3 MB agar selalu bisa dibuka lintas instance Netlify
+    const maxInlineBytes = 3 * 1024 * 1024;
+    const supportingDocsPayload =
+      fileBuffer.length <= maxInlineBytes
+        ? JSON.stringify({
+            file_name: file.name,
+            file_size: fileBuffer.length,
+            pdf_base64: fileBuffer.toString("base64"),
+          })
+        : JSON.stringify({
+            file_name: file.name,
+            file_size: fileBuffer.length,
+          });
 
     const now = new Date();
     const slaDeadline = await addWorkingDays(now, 3); // Boundary Timer SLA 3 Hari Kerja (TIMER-01)
@@ -283,6 +307,7 @@ export async function POST(req: NextRequest) {
         proposedSupervisor1Id,
         proposedSupervisor2Id,
         draftProposalFileUrl: fileUrl,
+        supportingDocsUrl: supportingDocsPayload,
         isAutoFormatValid: true,
         consultationDateWithAdvisor: consultationDateStr ? new Date(consultationDateStr) : null,
         kaprodiApprovalStatus: "NOT_REQUIRED",

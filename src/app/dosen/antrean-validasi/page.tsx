@@ -25,6 +25,12 @@ export default function AntreanValidasiDosenPage() {
   const [activeTab, setActiveTab] = useState<"TOPIK" | "BIMBINGAN" | "SEMPRO_SIDANG" | "RISET">("TOPIK");
   const [submissions, setSubmissions] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
+  const [quotaInfo, setQuotaInfo] = useState<{
+    supervision_quota: number;
+    active_supervisions_count: number;
+    research_field?: { code: string; name: string } | null;
+    is_quota_full: boolean;
+  } | null>(null);
   const [guidanceLogs, setGuidanceLogs] = useState<any[]>([]);
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -53,23 +59,26 @@ export default function AntreanValidasiDosenPage() {
     try {
       const headers = { Authorization: `Bearer ${token}` };
 
-      // 1. Fetch Topics & Projects
-      const resTopics = await fetch("/api/v1/topics/submissions", { headers });
+      // 1. Fetch Topics & Projects (cache: no-store agar sisa kuota & jumlah bimbingan aktif selalu terbaru)
+      const resTopics = await fetch("/api/v1/topics/submissions", { headers, cache: "no-store" });
       const dataTopics = await resTopics.json();
       if (dataTopics.success) {
         setSubmissions(dataTopics.data.submissions || []);
         setProjects(dataTopics.data.projects || []);
+        if (dataTopics.data.lecturer_quota_summary) {
+          setQuotaInfo(dataTopics.data.lecturer_quota_summary);
+        }
       }
 
       // 2. Fetch Guidance Logs
-      const resGuidance = await fetch("/api/v1/guidance-logs", { headers });
+      const resGuidance = await fetch("/api/v1/guidance-logs", { headers, cache: "no-store" });
       const dataGuidance = await resGuidance.json();
       if (dataGuidance.success) {
         setGuidanceLogs(dataGuidance.data.logs);
       }
 
       // 3. Fetch Academic Events khusus di mana dosen ini adalah Pembimbing (Sup 1 / Sup 2)
-      const resEvents = await fetch("/api/v1/events?role_scope=supervisor", { headers });
+      const resEvents = await fetch("/api/v1/events?role_scope=supervisor", { headers, cache: "no-store" });
       const dataEvents = await resEvents.json();
       if (dataEvents.success) {
         setEvents(dataEvents.data.events);
@@ -111,7 +120,9 @@ export default function AntreanValidasiDosenPage() {
       } else {
         setFeedback({
           type: "success",
-          message: `Pengajuan topik berhasil di-${status === "APPROVED" ? "Setujui" : "Tolak"}. Waktu keputusan KPI K1 tercatat akurat.`,
+          message:
+            data.message ||
+            `Pengajuan topik berhasil di-${status === "APPROVED" ? "Setujui" : "Tolak"}.`,
         });
         setRejectionModal(null);
         setRejectionNotes("");
@@ -245,21 +256,84 @@ export default function AntreanValidasiDosenPage() {
     (s) => s.validation_status.final_decision_status === "PENDING" && getMyTopicStatus(s) === "PENDING"
   ).length;
   const pendingGuidanceCount = guidanceLogs.filter((l) => l.validationStatus === "PENDING").length;
+  const pendingEventsCount = events.filter((evt) => {
+    if (!currentUser) return false;
+    const isSup1 = evt.thesisProject?.supervisor1Id === currentUser.id;
+    const isSup2 = evt.thesisProject?.supervisor2Id === currentUser.id;
+    if (isSup1 && evt.sup1ApprovalStatus === "PENDING") return true;
+    if (isSup2 && evt.sup2ApprovalStatus === "PENDING") return true;
+    return false;
+  }).length;
   const researchProjects = projects.filter((p) => p.projectStatus === "RESEARCH_IN_PROGRESS");
+  const pendingResearchCount = researchProjects.filter((proj) => {
+    if (!currentUser) return false;
+    const isSup1 = proj.supervisor1Id === currentUser.id;
+    const isSup2 = proj.supervisor2Id === currentUser.id;
+    if (isSup1 && !proj.researchValidatedBySup1At) return true;
+    if (isSup2 && !proj.researchValidatedBySup2At) return true;
+    return false;
+  }).length;
 
   return (
     <div className="space-y-6">
-      {/* Header Ringkas */}
-      <div className="border-b border-[#e4dcf5] pb-4">
-        <h1 className="text-xl sm:text-2xl font-extrabold text-[#0a0118] tracking-tight">
-          Antrean Validasi Dosen Pembimbing
-        </h1>
-        <p className="text-xs text-[#52456b] mt-1">
-          Validasi pengajuan topik, log bimbingan, persetujuan Sempro/Sidang, dan kelayakan riset mahasiswa bimbingan Anda.
-        </p>
+      {/* Header Ringkas + Info Kuota Bimbingan Dosen (Read-Only) */}
+      <div className="border-b border-[#e4dcf5] pb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-[#0a0118] tracking-tight">
+            Antrean Validasi Dosen Pembimbing
+          </h1>
+          <p className="text-xs text-[#52456b] mt-1">
+            Validasi pengajuan topik, log bimbingan, persetujuan Sempro/Sidang, dan kelayakan riset mahasiswa bimbingan Anda.
+          </p>
+        </div>
+
+        {quotaInfo && (
+          <div className="bg-white border border-[#e4dcf5] rounded-2xl px-4 py-3 flex flex-wrap items-center gap-4 shrink-0">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#52456b] block">
+                Sisa Kuota Bimbingan
+              </span>
+              <div className="flex items-center gap-2 mt-0.5">
+                <span
+                  className={`text-lg font-black leading-none ${
+                    quotaInfo.is_quota_full ? "text-red-600" : "text-[#5110f4]"
+                  }`}
+                >
+                  {quotaInfo.supervision_quota}
+                </span>
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                    quotaInfo.is_quota_full
+                      ? "bg-red-50 text-red-700 border-red-200"
+                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  }`}
+                >
+                  {quotaInfo.is_quota_full ? "Kuota Penuh" : "Tersedia"}
+                </span>
+              </div>
+            </div>
+
+            <div className="h-8 w-px bg-[#e4dcf5] hidden sm:block" />
+
+            <div className="text-[11px] text-[#52456b] space-y-0.5">
+              <div>
+                Bimbingan Aktif:{" "}
+                <strong className="text-[#0a0118]">{quotaInfo.active_supervisions_count} Mhs</strong>
+                {quotaInfo.research_field?.code && (
+                  <span className="ml-1.5 px-1.5 py-0.5 rounded bg-[#f1ecf9] text-[#5110f4] font-bold text-[10px]">
+                    {quotaInfo.research_field.code}
+                  </span>
+                )}
+              </div>
+              <div className="text-[10px] text-[#52456b]">
+                Berkurang otomatis saat topik ACC • Diatur Admin Prodi
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Tabs */}
+      {/* Tabs dengan Badge Notifikasi Angka di Setiap Tab */}
       <div className="flex border-b border-slate-200 overflow-x-auto gap-2">
         <button
           onClick={() => setActiveTab("TOPIK")}
@@ -272,7 +346,7 @@ export default function AntreanValidasiDosenPage() {
           <FileText className="w-4 h-4" />
           <span>1. Validasi Topik (SLA 3 Hari)</span>
           {pendingTopicsCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-[#5110f4]/10 text-[#5110f4] font-bold">
+            <span className="min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center rounded-full text-[10px] bg-[#5110f4] text-white font-extrabold">
               {pendingTopicsCount}
             </span>
           )}
@@ -289,7 +363,7 @@ export default function AntreanValidasiDosenPage() {
           <Clock className="w-4 h-4" />
           <span>2. Log Bimbingan (SLA 2 Hari)</span>
           {pendingGuidanceCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-800 font-bold">
+            <span className="min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center rounded-full text-[10px] bg-[#5110f4] text-white font-extrabold">
               {pendingGuidanceCount}
             </span>
           )}
@@ -304,7 +378,12 @@ export default function AntreanValidasiDosenPage() {
           }`}
         >
           <Layers className="w-4 h-4" />
-          <span>3. Persetujuan Sempro & Sidang</span>
+          <span>3. Persetujuan Sempro &amp; Sidang</span>
+          {pendingEventsCount > 0 && (
+            <span className="min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center rounded-full text-[10px] bg-[#5110f4] text-white font-extrabold">
+              {pendingEventsCount}
+            </span>
+          )}
         </button>
 
         <button
@@ -317,6 +396,11 @@ export default function AntreanValidasiDosenPage() {
         >
           <CheckCircle className="w-4 h-4" />
           <span>4. Validasi Riset Pra-Sidang</span>
+          {pendingResearchCount > 0 && (
+            <span className="min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center rounded-full text-[10px] bg-[#5110f4] text-white font-extrabold">
+              {pendingResearchCount}
+            </span>
+          )}
         </button>
       </div>
 

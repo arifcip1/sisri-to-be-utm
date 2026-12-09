@@ -2,6 +2,9 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/contextual-rbac";
 import { apiSuccess, apiError } from "@/lib/api-response";
+import { writeFile, mkdir } from "fs/promises";
+import path from "path";
+import os from "os";
 
 /**
  * POST /api/v1/events/defense/register
@@ -50,7 +53,19 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      manuscriptFileUrl = `/uploads/defense_${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const safeName = `defense_${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      manuscriptFileUrl = `/uploads/${safeName}`;
+      const fileBuffer = Buffer.from(await file.arrayBuffer());
+      try {
+        const publicDir = path.join(process.cwd(), "public", "uploads");
+        await mkdir(publicDir, { recursive: true });
+        await writeFile(path.join(publicDir, safeName), fileBuffer);
+      } catch {}
+      try {
+        const tmpDir = path.join(os.tmpdir(), "sisri-uploads");
+        await mkdir(tmpDir, { recursive: true });
+        await writeFile(path.join(tmpDir, safeName), fileBuffer);
+      } catch {}
     } else {
       const body = await req.json();
       thesisProjectId = body.thesis_project_id;

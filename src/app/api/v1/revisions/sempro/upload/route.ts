@@ -3,6 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/contextual-rbac";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { addWorkingDays } from "@/lib/working-days";
+import { writeFile, mkdir } from "fs/promises";
+import path from "path";
+import os from "os";
 
 /**
  * POST /api/v1/revisions/sempro/upload
@@ -32,7 +35,20 @@ export async function POST(req: NextRequest) {
       studentChangeLog = (formData.get("student_change_log") as string) || "";
       const file = formData.get("revised_file");
       if (file && typeof file === "object" && "name" in file) {
-        revisedFileUrl = `/uploads/revisions/sempro/${(file as File).name}`;
+        const uploaded = file as File;
+        const safeName = `${Date.now()}_${uploaded.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        revisedFileUrl = `/uploads/revisions/sempro/${safeName}`;
+        const fileBuffer = Buffer.from(await uploaded.arrayBuffer());
+        try {
+          const publicDir = path.join(process.cwd(), "public", "uploads", "revisions", "sempro");
+          await mkdir(publicDir, { recursive: true });
+          await writeFile(path.join(publicDir, safeName), fileBuffer);
+        } catch {}
+        try {
+          const tmpDir = path.join(os.tmpdir(), "sisri-uploads", "revisions", "sempro");
+          await mkdir(tmpDir, { recursive: true });
+          await writeFile(path.join(tmpDir, safeName), fileBuffer);
+        } catch {}
       } else if (typeof file === "string") {
         revisedFileUrl = file;
       }

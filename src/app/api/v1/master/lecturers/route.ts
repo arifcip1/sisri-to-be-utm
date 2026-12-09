@@ -39,11 +39,15 @@ export async function GET(req: NextRequest) {
             select: { id: true, code: true, name: true },
           },
           supervisedTheses1: {
-            where: { projectStatus: { notIn: ["COMPLETED_GRADED", "EXPIRED_CHANGE_TOPIC"] } },
+            where: {
+              projectStatus: { notIn: ["TOPIC_SUBMISSION", "COMPLETED_GRADED", "EXPIRED_CHANGE_TOPIC"] },
+            },
             select: { id: true },
           },
           supervisedTheses2: {
-            where: { projectStatus: { notIn: ["COMPLETED_GRADED", "EXPIRED_CHANGE_TOPIC"] } },
+            where: {
+              projectStatus: { notIn: ["TOPIC_SUBMISSION", "COMPLETED_GRADED", "EXPIRED_CHANGE_TOPIC"] },
+            },
             select: { id: true },
           },
         },

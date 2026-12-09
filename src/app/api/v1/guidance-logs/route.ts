@@ -3,6 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/contextual-rbac";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { addWorkingDays } from "@/lib/working-days";
+import { writeFile, mkdir } from "fs/promises";
+import path from "path";
+import os from "os";
 
 /**
  * GET /api/v1/guidance-logs
@@ -183,7 +186,19 @@ export async function POST(req: NextRequest) {
             status: 400,
           });
         }
-        progressFileUrl = `/uploads/guidance_${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        const safeName = `guidance_${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+        progressFileUrl = `/uploads/${safeName}`;
+        const fileBuffer = Buffer.from(await file.arrayBuffer());
+        try {
+          const publicDir = path.join(process.cwd(), "public", "uploads");
+          await mkdir(publicDir, { recursive: true });
+          await writeFile(path.join(publicDir, safeName), fileBuffer);
+        } catch {}
+        try {
+          const tmpDir = path.join(os.tmpdir(), "sisri-uploads");
+          await mkdir(tmpDir, { recursive: true });
+          await writeFile(path.join(tmpDir, safeName), fileBuffer);
+        } catch {}
       }
     } else {
       const body = await req.json();

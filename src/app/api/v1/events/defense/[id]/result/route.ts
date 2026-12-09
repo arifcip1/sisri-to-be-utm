@@ -22,10 +22,10 @@ export async function POST(
     const { user, errorResponse } = await getAuthenticatedUser(req);
     if (errorResponse || !user) return errorResponse!;
 
-    if (user.role !== "DOSEN" && user.role !== "KAPRODI" && user.role !== "ADMIN_PRODI") {
+    if (user.role !== "DOSEN") {
       return apiError({
         errorCode: "ROLE_ACCESS_DENIED",
-        message: "Hanya Dewan Penguji, Kaprodi, atau Admin yang dapat menetapkan hasil Sidang.",
+        message: "Hanya Dosen Penguji yang ditugaskan pada jadwal ini yang berwenang menetapkan hasil Sidang Skripsi.",
         status: 403,
       });
     }
@@ -60,15 +60,13 @@ export async function POST(
       });
     }
 
-    if (user.role === "DOSEN") {
-      const isAssignedExaminer = event.examiners.some((ex) => ex.lecturerId === user.userId);
-      if (!isAssignedExaminer) {
-        return apiError({
-          errorCode: "NOT_AN_EXAMINER",
-          message: "Hanya Dosen Penguji yang ditugaskan pada jadwal ini (atau Kaprodi) yang dapat menetapkan hasil Sidang.",
-          status: 403,
-        });
-      }
+    const isAssignedExaminer = event.examiners.some((ex) => ex.lecturerId === user.userId);
+    if (!isAssignedExaminer) {
+      return apiError({
+        errorCode: "NOT_AN_EXAMINER",
+        message: "Hanya Dosen Penguji yang ditugaskan pada jadwal ini yang dapat menetapkan hasil Sidang Skripsi.",
+        status: 403,
+      });
     }
 
     const now = new Date();
