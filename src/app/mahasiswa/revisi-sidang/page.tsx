@@ -14,6 +14,8 @@ import {
   RefreshCw,
   Sparkles,
   Award,
+  MessageSquare,
+  ExternalLink,
 } from "lucide-react";
 import { formatApprovalStatus, formatEventResult, formatProjectStatus } from "@/lib/status-labels";
 
@@ -220,6 +222,21 @@ export default function DefenseRevisionPage() {
               </div>
             </div>
 
+            {/* Catatan Berita Acara dari Dewan Penguji Sidang */}
+            {defenseEvent && defenseEvent.eventResult && defenseEvent.eventResult !== "PENDING" && (
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5 text-xs">
+                <div className="flex items-center gap-1.5 font-bold text-amber-950">
+                  <MessageSquare className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>Catatan Revisi Berita Acara Dewan Penguji Sidang:</span>
+                </div>
+                <p className="text-amber-900 whitespace-pre-line leading-relaxed bg-white/80 p-3 rounded-lg border border-amber-200/80">
+                  {defenseEvent.minutesOfEventNotes?.trim()
+                    ? defenseEvent.minutesOfEventNotes
+                    : "Tidak ada catatan tambahan dari Dewan Penguji pada berita acara."}
+                </p>
+              </div>
+            )}
+
             {/* Upload Form */}
             <form onSubmit={handleUpload} className="space-y-4">
               <div>
@@ -342,38 +359,67 @@ export default function DefenseRevisionPage() {
                       "{cycle.studentChangeLog}"
                     </p>
 
-                    <div className="space-y-1.5 pt-1">
+                    {cycle.revisedFileUrl && (
+                      <a
+                        href={cycle.revisedFileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5110f4] hover:underline"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        Lihat Berkas Revisi (PDF)
+                      </a>
+                    )}
+
+                    <div className="space-y-2 pt-1">
                       <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block">
-                        Validasi Penguji Sidang ({cycle.approvals?.length || 0} Dosen):
+                        Validasi &amp; Catatan Penguji Sidang ({cycle.approvals?.length || 0} Dosen):
                       </span>
                       {cycle.approvals?.map((app: any) => (
                         <div
                           key={app.id}
-                          className="flex items-center justify-between text-xs p-2 bg-white rounded-lg border border-slate-200"
+                          className="text-xs p-2.5 bg-white rounded-lg border border-slate-200 space-y-1.5"
                         >
-                          <div className="flex items-center gap-2">
-                            {app.approvalStatus === "APPROVED" ? (
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                            ) : app.approvalStatus === "RETURNED_FOR_REVISION" ? (
-                              <AlertTriangle className="w-4 h-4 text-rose-600" />
-                            ) : (
-                              <Clock className="w-4 h-4 text-amber-500" />
-                            )}
-                            <span className="font-semibold text-[#0a0118]">
-                              {app.examiner?.fullName || "Dosen Penguji"}
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              {app.approvalStatus === "APPROVED" ? (
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                              ) : app.approvalStatus === "RETURNED_FOR_REVISION" ? (
+                                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                              ) : (
+                                <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+                              )}
+                              <span className="font-semibold text-[#0a0118] truncate">
+                                {app.examiner?.fullName || "Dosen Penguji"}
+                              </span>
+                            </div>
+                            <span
+                              className={`font-bold text-[10px] px-2 py-0.5 rounded-md shrink-0 ${
+                                app.approvalStatus === "APPROVED"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : app.approvalStatus === "RETURNED_FOR_REVISION"
+                                  ? "bg-rose-50 text-rose-700"
+                                  : "bg-[#f7de50] text-[#0a0118]"
+                              }`}
+                            >
+                              {formatApprovalStatus(app.approvalStatus)}
                             </span>
                           </div>
-                          <span
-                            className={`font-bold text-[10px] px-2 py-0.5 rounded-md ${
-                              app.approvalStatus === "APPROVED"
-                                ? "bg-emerald-50 text-emerald-700"
-                                : app.approvalStatus === "RETURNED_FOR_REVISION"
-                                ? "bg-rose-50 text-rose-700"
-                                : "bg-[#f7de50] text-[#0a0118]"
-                            }`}
-                          >
-                            {formatApprovalStatus(app.approvalStatus)}
-                          </span>
+
+                          {app.revisionNotes?.trim() && (
+                            <div
+                              className={`p-2 rounded-md text-[11px] leading-relaxed border ${
+                                app.approvalStatus === "RETURNED_FOR_REVISION"
+                                  ? "bg-rose-50 border-rose-200 text-rose-900"
+                                  : "bg-emerald-50/70 border-emerald-200 text-emerald-950"
+                              }`}
+                            >
+                              <strong className="block text-[10px] uppercase tracking-wider mb-0.5">
+                                Catatan Penguji:
+                              </strong>
+                              <span className="whitespace-pre-line">{app.revisionNotes}</span>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>

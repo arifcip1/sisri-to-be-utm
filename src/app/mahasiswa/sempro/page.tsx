@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import ParallelApprovalTracker from "@/components/ParallelApprovalTracker";
 import GuidanceQuotaCard from "@/components/GuidanceQuotaCard";
-import { formatProjectStatus } from "@/lib/status-labels";
+import { formatProjectStatus, formatEventResult } from "@/lib/status-labels";
 import {
   FileText,
   Upload,
@@ -17,6 +18,7 @@ import {
   ExternalLink,
   GitMerge,
   ArrowRight,
+  MessageSquare,
 } from "lucide-react";
 
 export default function MahasiswaSemproPage() {
@@ -199,6 +201,80 @@ export default function MahasiswaSemproPage() {
                   : null
               }
             />
+
+            {/* Hasil Keputusan & Catatan Berita Acara Dewan Penguji */}
+            {semproEvent.eventResult && semproEvent.eventResult !== "PENDING" && (
+              <div
+                className={`rounded-2xl border p-5 space-y-3 shadow-xs ${
+                  semproEvent.eventResult === "LULUS_TANPA_REVISI"
+                    ? "bg-emerald-50 border-emerald-200"
+                    : semproEvent.eventResult === "LULUS_BERSYARAT_REVISI"
+                    ? "bg-amber-50 border-amber-200"
+                    : "bg-red-50 border-red-200"
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      className={`p-2 rounded-xl ${
+                        semproEvent.eventResult === "LULUS_TANPA_REVISI"
+                          ? "bg-emerald-600 text-white"
+                          : semproEvent.eventResult === "LULUS_BERSYARAT_REVISI"
+                          ? "bg-amber-600 text-white"
+                          : "bg-red-600 text-white"
+                      }`}
+                    >
+                      <MessageSquare className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">
+                        Keputusan Resmi Dewan Penguji Sempro
+                      </span>
+                      <h3 className="text-sm font-extrabold text-[#0a0118]">
+                        {formatEventResult(semproEvent.eventResult)}
+                      </h3>
+                    </div>
+                  </div>
+
+                  {semproEvent.eventResult === "LULUS_BERSYARAT_REVISI" && (
+                    <Link
+                      href="/mahasiswa/revisi-sempro"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#5110f4] hover:bg-[#4209cf] text-white text-xs font-bold transition shrink-0 self-start sm:self-center"
+                    >
+                      Unggah Revisi Sempro
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
+
+                  {semproEvent.eventResult === "LULUS_TANPA_REVISI" && (
+                    <Link
+                      href="/mahasiswa/riset-monitoring"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shrink-0 self-start sm:self-center"
+                    >
+                      Buka Monitoring Riset
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-white/90 border border-slate-200/80 text-xs space-y-1">
+                  <span className="text-[11px] font-bold text-[#0a0118] block">
+                    Catatan Berita Acara / Arahan Revisi Penguji:
+                  </span>
+                  <p className="text-slate-700 whitespace-pre-line leading-relaxed">
+                    {semproEvent.minutesOfEventNotes?.trim()
+                      ? semproEvent.minutesOfEventNotes
+                      : "Tidak ada catatan perbaikan tertulis pada berita acara."}
+                  </p>
+                  {semproEvent.actualExecutedAt && (
+                    <span className="text-[10px] text-slate-500 block pt-1">
+                      Ditetapkan pada:{" "}
+                      {new Date(semproEvent.actualExecutedAt).toLocaleString("id-ID")}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Lampiran Naskah yang Diunggah */}
             <div className="p-4 bg-white rounded-2xl border border-slate-200 flex items-center justify-between text-xs">
